@@ -26,7 +26,7 @@ const BASE_URL =
 // BOOKING STORAGE
 // ==========================================
 
-const DATA_FOLDER = path.join(__dirname, "data");
+const DATA_FOLDER = path.join(require("os").tmpdir(), "gusii-fest-data");
 const BOOKINGS_FILE = path.join(DATA_FOLDER, "bookings.json");
 
 if (!fs.existsSync(DATA_FOLDER)) {
