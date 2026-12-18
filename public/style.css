@@ -1,0 +1,1159 @@
+
+/* ==========================================
+   FESTIVAL WEBSITE - PREMIUM DESIGN
+   Main stylesheet
+========================================== */
+
+:root {
+    --black: #080808;
+    --dark: #101010;
+    --card: #171717;
+    --orange: #ff7900;
+    --gold: #ffb13b;
+    --white: #ffffff;
+    --grey: #aaaaaa;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 30px;
+}
+
+body {
+    font-family: 'Outfit', sans-serif;
+    background: var(--black);
+    color: var(--white);
+    overflow-x: hidden;
+}
+
+a {
+    text-decoration: none;
+    color: inherit;
+}
+
+button {
+    font-family: inherit;
+}
+
+section {
+    position: relative;
+    overflow: hidden;
+}
+
+.section-label {
+    color: var(--orange);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 4px;
+    margin-bottom: 22px;
+    text-transform: uppercase;
+}
+
+section h2 {
+    font-size: clamp(34px, 5vw, 65px);
+    line-height: 1.05;
+    font-weight: 900;
+    letter-spacing: -2px;
+}
+
+section h2 span {
+    color: var(--orange);
+}
+
+.section-description {
+    color: var(--grey);
+    font-size: 16px;
+    line-height: 1.8;
+    margin-top: 20px;
+}
+
+
+/* ==========================================
+   HERO
+========================================== */
+
+.hero {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    padding: 120px 10%;
+    background:
+        linear-gradient(
+            90deg,
+            rgba(0,0,0,0.96),
+            rgba(0,0,0,0.76) 48%,
+            rgba(0,0,0,0.24)
+        ),
+        linear-gradient(
+            0deg,
+            rgba(0,0,0,0.65),
+            transparent 60%
+        ),
+        url('https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=2000&q=90');
+
+    background-size: cover;
+    background-position: center;
+}
+
+.hero-content {
+    max-width: 850px;
+    animation: heroEntrance 1.2s ease;
+}
+
+.hero-tag {
+    color: var(--orange);
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 5px;
+    margin-bottom: 30px;
+}
+
+.hero h1 {
+    font-size: clamp(70px, 11vw, 145px);
+    font-weight: 900;
+    letter-spacing: -7px;
+    line-height: 0.88;
+}
+
+.hero h1 span {
+    color: var(--orange);
+    text-shadow: 0 0 45px rgba(255,121,0,0.2);
+}
+
+.hero-description {
+    color: #dddddd;
+    font-size: 19px;
+    line-height: 1.8;
+    margin-top: 30px;
+    max-width: 550px;
+}
+
+.hero-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 25px;
+    margin-top: 28px;
+}
+
+.hero-details span {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #eeeeee;
+}
+
+.hero-button {
+    display: inline-block;
+    margin-top: 40px;
+    background: var(--orange);
+    color: white;
+    padding: 19px 38px;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    border-radius: 4px;
+    transition: 0.3s;
+    box-shadow: 0 8px 30px rgba(255,121,0,0.18);
+}
+
+.hero-button:hover {
+    background: white;
+    color: black;
+    transform: translateY(-5px);
+}
+
+.scroll-indicator {
+    margin-top: 65px;
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: #aaaaaa;
+    animation: pulse 2s infinite;
+}
+
+
+/* ==========================================
+   EVENT HIGHLIGHTS
+========================================== */
+
+.event-highlights {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: #111111;
+    padding: 45px 8%;
+    gap: 25px;
+    border-bottom: 1px solid #252525;
+}
+
+.event-highlights > div {
+    padding: 15px;
+    border-right: 1px solid #303030;
+}
+
+.event-highlights > div:last-child {
+    border-right: none;
+}
+
+.event-highlights span {
+    color: var(--orange);
+    font-size: 13px;
+    font-weight: 900;
+}
+
+.event-highlights h3 {
+    font-size: 17px;
+    margin-top: 13px;
+    font-weight: 800;
+}
+
+.event-highlights p {
+    color: var(--grey);
+    font-size: 12px;
+    margin-top: 8px;
+}
+
+
+/* ==========================================
+   ABOUT
+========================================== */
+
+.about-section {
+    background: var(--black);
+    padding: 130px 12%;
+    text-align: center;
+}
+
+.about-section h2 {
+    font-size: clamp(45px, 7vw, 85px);
+}
+
+.about-section > p {
+    max-width: 750px;
+    margin: 30px auto;
+    font-size: 17px;
+    color: var(--grey);
+    line-height: 2;
+}
+
+.text-link {
+    display: inline-block;
+    margin-top: 20px;
+    color: var(--orange);
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    border-bottom: 1px solid var(--orange);
+    padding-bottom: 8px;
+}
+
+
+/* ==========================================
+   COUNTDOWN
+========================================== */
+
+.countdown-section {
+    text-align: center;
+    padding: 110px 8%;
+    background:
+        linear-gradient(rgba(0,0,0,0.88), rgba(0,0,0,0.93)),
+        url('https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=1800&q=85');
+
+    background-size: cover;
+    background-position: center;
+}
+
+.countdown {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 22px;
+    margin-top: 50px;
+}
+
+.countdown > div {
+    width: 135px;
+    padding: 25px 10px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,121,0,0.45);
+    border-radius: 8px;
+    backdrop-filter: blur(10px);
+}
+
+.countdown strong {
+    display: block;
+    color: var(--orange);
+    font-size: 55px;
+    font-weight: 900;
+}
+
+.countdown span {
+    display: block;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    margin-top: 8px;
+}
+
+.countdown-note {
+    color: var(--grey);
+    font-size: 13px;
+    margin-top: 30px;
+}
+
+
+/* ==========================================
+   ARTISTS
+========================================== */
+
+.lineup-section {
+    padding: 120px 9%;
+    text-align: center;
+    background: #0c0c0c;
+}
+
+.artist-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 25px;
+    margin-top: 60px;
+}
+
+.artist-card {
+    position: relative;
+    overflow: hidden;
+    background: var(--card);
+    border-radius: 7px;
+    text-align: left;
+    transition: 0.4s;
+}
+
+.artist-card:hover {
+    transform: translateY(-10px);
+    box-shadow: 0 15px 40px rgba(255,121,0,0.12);
+}
+
+.artist-image {
+    height: 350px;
+    background-size: cover;
+    background-position: center;
+    transition: 0.5s;
+}
+
+.artist-card:hover .artist-image {
+    transform: scale(1.05);
+}
+
+.artist-one {
+    background-image:
+        linear-gradient(0deg, #111, transparent),
+        url('https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=700&q=85');
+}
+
+.artist-two {
+    background-image:
+        linear-gradient(0deg, #111, transparent),
+        url('https://images.unsplash.com/photo-1506157786151-b8491531f063?w=700&q=85');
+}
+
+.artist-three {
+    background-image:
+        linear-gradient(0deg, #111, transparent),
+        url('https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=700&q=85');
+}
+
+.artist-info {
+    padding: 22px;
+    position: relative;
+}
+
+.artist-info span {
+    font-size: 10px;
+    color: var(--orange);
+    font-weight: 900;
+    letter-spacing: 2px;
+}
+
+.artist-info h3 {
+    font-size: 21px;
+    margin-top: 8px;
+}
+
+.lineup-coming {
+    margin-top: 45px;
+    color: var(--orange);
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 3px;
+}
+
+
+/* ==========================================
+   TICKETS
+========================================== */
+
+.tickets-section {
+    padding: 120px 8%;
+    text-align: center;
+    background: #111111;
+}
+
+.ticket-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 25px;
+    margin-top: 65px;
+    align-items: stretch;
+}
+
+.ticket-card {
+    background: #191919;
+    border: 1px solid #303030;
+    padding: 45px 25px;
+    border-radius: 8px;
+    position: relative;
+    transition: 0.3s;
+}
+
+.ticket-card:hover {
+    transform: translateY(-8px);
+    border-color: var(--orange);
+}
+
+.featured-ticket {
+    border: 1px solid var(--orange);
+    background: linear-gradient(145deg, #24201b, #151515);
+}
+
+.popular-tag {
+    position: absolute;
+    top: -13px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--orange);
+    color: white;
+    padding: 7px 18px;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    border-radius: 3px;
+}
+
+.ticket-type {
+    display: block;
+    color: var(--orange);
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 3px;
+    margin-bottom: 20px;
+}
+
+.ticket-card h3 {
+    font-size: 24px;
+    margin-bottom: 15px;
+}
+
+.ticket-card p {
+    font-size: 13px;
+    color: var(--grey);
+    line-height: 1.7;
+}
+
+.ticket-price {
+    margin: 35px 0;
+    font-size: 25px;
+    font-weight: 900;
+    color: var(--gold);
+}
+
+.ticket-button {
+    width: 100%;
+    padding: 17px;
+    background: var(--orange);
+    border: none;
+    color: white;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: 0.3s;
+}
+
+.ticket-button:hover {
+    background: white;
+    color: black;
+}
+
+.payment-note {
+    margin-top: 35px;
+    color: #aaaaaa;
+    font-size: 13px;
+}
+
+
+/* ==========================================
+   GALLERY
+========================================== */
+
+.gallery-section {
+    padding: 120px 8%;
+    text-align: center;
+    background: var(--black);
+}
+
+.gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-auto-rows: 230px;
+    gap: 15px;
+    margin-top: 55px;
+}
+
+.gallery-item {
+    background-size: cover;
+    background-position: center;
+    border-radius: 6px;
+    transition: 0.4s;
+}
+
+.gallery-item:hover {
+    transform: scale(1.03);
+    filter: brightness(1.2);
+}
+
+.gallery-one {
+    background-image: url('https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=700&q=85');
+}
+
+.gallery-two {
+    background-image: url('https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=700&q=85');
+}
+
+.gallery-three {
+    background-image: url('https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=700&q=85');
+}
+
+.gallery-four {
+    background-image: url('https://images.unsplash.com/photo-1506157786151-b8491531f063?w=700&q=85');
+}
+
+
+/* ==========================================
+   SPONSORS
+========================================== */
+
+.sponsors-section {
+    text-align: center;
+    padding: 90px 8%;
+    background: #111111;
+}
+
+.sponsor-list {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 25px;
+    margin-top: 50px;
+}
+
+.sponsor-list div {
+    padding: 22px 35px;
+    border: 1px solid #333;
+    color: #aaaaaa;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    border-radius: 5px;
+    transition: 0.3s;
+}
+
+.sponsor-list div:hover {
+    border-color: var(--orange);
+    color: white;
+}
+
+
+/* ==========================================
+   CONTACT
+========================================== */
+
+.contact-section {
+    padding: 120px 8%;
+    text-align: center;
+    background:
+        linear-gradient(rgba(0,0,0,0.91), rgba(0,0,0,0.94)),
+        url('https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=1800&q=85');
+
+    background-size: cover;
+    background-position: center;
+}
+
+.contact-section > p {
+    max-width: 650px;
+    margin: 25px auto;
+    color: var(--grey);
+    font-size: 16px;
+    line-height: 1.8;
+}
+
+.contact-button {
+    display: inline-block;
+    margin-top: 25px;
+    padding: 18px 30px;
+    background: var(--orange);
+    color: white;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    border-radius: 4px;
+    transition: 0.3s;
+}
+
+.contact-button:hover {
+    background: white;
+    color: black;
+}
+
+.social-links {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 30px;
+    margin-top: 50px;
+}
+
+.social-links a {
+    color: #bbbbbb;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    transition: 0.3s;
+}
+
+.social-links a:hover {
+    color: var(--orange);
+}
+
+
+/* ==========================================
+   FOOTER
+========================================== */
+
+footer {
+    text-align: center;
+    padding: 50px 20px;
+    background: #050505;
+    border-top: 1px solid #252525;
+}
+
+.footer-logo {
+    font-size: 28px;
+    font-weight: 900;
+}
+
+.footer-logo span {
+    color: var(--orange);
+}
+
+footer > p {
+    color: #999;
+    font-size: 11px;
+    letter-spacing: 3px;
+    margin-top: 15px;
+}
+
+footer .copyright {
+    font-size: 10px;
+    letter-spacing: 1px;
+    margin-top: 30px;
+}
+
+
+/* ==========================================
+   FLOATING WHATSAPP
+========================================== */
+
+.floating-whatsapp {
+    position: fixed;
+    bottom: 25px;
+    right: 25px;
+    z-index: 999;
+    padding: 15px 22px;
+    border-radius: 50px;
+    background: #25D366;
+    color: white;
+    font-size: 13px;
+    font-weight: 900;
+    box-shadow: 0 5px 25px rgba(0,0,0,0.4);
+    transition: 0.3s;
+}
+
+.floating-whatsapp:hover {
+    transform: translateY(-5px);
+}
+
+
+/* ==========================================
+   ANIMATIONS
+========================================== */
+
+@keyframes heroEntrance {
+    from {
+        opacity: 0;
+        transform: translateY(40px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.45;
+    }
+}
+
+
+/* ==========================================
+   TABLET RESPONSIVENESS
+========================================== */
+
+@media (max-width: 900px) {
+
+    .event-highlights {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .event-highlights > div:nth-child(2) {
+        border-right: none;
+    }
+
+    .artist-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .ticket-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .ticket-card:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .gallery-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+
+/* ==========================================
+   MOBILE RESPONSIVENESS
+========================================== */
+
+@media (max-width: 600px) {
+
+    .hero {
+        min-height: 95vh;
+        padding: 110px 7%;
+        background-position: 60% center;
+    }
+
+    .hero h1 {
+        font-size: clamp(65px, 15vw, 90px);
+        letter-spacing: -4px;
+    }
+
+    .hero-tag {
+        font-size: 10px;
+        letter-spacing: 3px;
+    }
+
+    .hero-description {
+        font-size: 15px;
+    }
+
+    .hero-details {
+        flex-direction: column;
+        gap: 13px;
+    }
+
+    .hero-button {
+        padding: 17px 25px;
+    }
+
+    .scroll-indicator {
+        margin-top: 45px;
+    }
+
+    .event-highlights {
+        padding: 35px 5%;
+        gap: 12px;
+    }
+
+    .event-highlights > div {
+        padding: 12px 8px;
+    }
+
+    .event-highlights h3 {
+        font-size: 13px;
+    }
+
+    .event-highlights p {
+        font-size: 10px;
+    }
+
+    .about-section,
+    .lineup-section,
+    .tickets-section,
+    .gallery-section,
+    .contact-section {
+        padding: 85px 6%;
+    }
+
+    section h2 {
+        letter-spacing: -1px;
+    }
+
+    .about-section > p {
+        font-size: 14px;
+    }
+
+    .countdown-section {
+        padding: 85px 5%;
+    }
+
+    .countdown {
+        gap: 12px;
+    }
+
+    .countdown > div {
+        width: calc(50% - 10px);
+        padding: 20px 10px;
+    }
+
+    .countdown strong {
+        font-size: 42px;
+    }
+
+    .artist-grid,
+    .ticket-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .ticket-card:last-child {
+        grid-column: auto;
+    }
+
+    .artist-image {
+        height: 320px;
+    }
+
+    .gallery-grid {
+        grid-template-columns: repeat(2, 1fr);
+        grid-auto-rows: 160px;
+        gap: 10px;
+    }
+
+    .sponsors-section {
+        padding: 75px 5%;
+    }
+
+    .sponsor-list {
+        gap: 12px;
+    }
+
+    .sponsor-list div {
+        padding: 17px 20px;
+        font-size: 10px;
+    }
+
+    .social-links {
+        gap: 20px;
+    }
+
+    .floating-whatsapp {
+        right: 15px;
+        bottom: 15px;
+        padding: 13px 18px;
+    }
+}
+
+/* ==========================================
+   TICKET BOOKING POPUP
+========================================== */
+
+.ticket-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    background: rgba(0,0,0,0.88);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow-y: auto;
+    backdrop-filter: blur(8px);
+    animation: heroEntrance 0.3s ease;
+}
+
+.ticket-modal-content {
+    width: 100%;
+    max-width: 480px;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: #151515;
+    border: 1px solid #393939;
+    border-radius: 12px;
+    padding: 35px;
+    position: relative;
+    text-align: left;
+}
+
+.ticket-modal-content h2 {
+    font-size: 32px;
+    margin-bottom: 15px;
+}
+
+.ticket-modal-content h2 span {
+    color: #ff7900;
+}
+
+.close-modal {
+    position: absolute;
+    top: 15px;
+    right: 20px;
+    background: none;
+    border: none;
+    color: white;
+    font-size: 32px;
+    cursor: pointer;
+}
+
+.modal-description {
+    color: #aaaaaa;
+    line-height: 1.7;
+    margin-bottom: 25px;
+    font-size: 14px;
+}
+
+.booking-summary {
+    display: flex;
+    justify-content: space-between;
+    padding: 18px;
+    background: #242424;
+    border-radius: 5px;
+    margin-bottom: 25px;
+}
+
+.booking-summary span {
+    color: #aaaaaa;
+    font-size: 11px;
+}
+
+.booking-summary strong {
+    color: #ff7900;
+}
+
+.ticket-modal-content label {
+    display: block;
+    color: #dddddd;
+    font-size: 13px;
+    margin: 18px 0 8px;
+}
+
+.ticket-modal-content input {
+    width: 100%;
+    padding: 15px;
+    background: #222;
+    border: 1px solid #393939;
+    border-radius: 5px;
+    color: white;
+    outline: none;
+    font-size: 14px;
+}
+
+.ticket-modal-content input:focus {
+    border-color: #ff7900;
+}
+
+.modal-pay-button {
+    width: 100%;
+    padding: 17px;
+    margin-top: 25px;
+    background: #ff7900;
+    border: none;
+    border-radius: 5px;
+    color: white;
+    font-weight: 900;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.modal-pay-button:hover {
+    background: white;
+    color: black;
+}
+
+.secure-note {
+    text-align: center;
+    color: #999;
+    font-size: 11px;
+    margin-top: 20px;
+    line-height: 1.6;
+}
+
+.booking-message {
+    margin-top: 15px;
+    font-size: 13px;
+    text-align: center;
+}
+
+@media (max-width: 500px) {
+    .ticket-modal-content {
+        padding: 25px 20px;
+    }
+}
+
+/* ==========================================
+   GUSII FEST - PREMIUM TYPOGRAPHY
+========================================== */
+
+/* Main festival headings */
+.hero h1,
+section h2,
+.ticket-modal-content h2 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-weight: 400;
+    letter-spacing: 2px;
+    line-height: 0.98;
+}
+
+/* Main hero heading */
+.hero h1 {
+    font-size: clamp(85px, 13vw, 165px);
+    letter-spacing: 3px;
+    line-height: 0.85;
+}
+
+/* Orange heading highlights */
+.hero h1 span,
+section h2 span,
+.ticket-modal-content h2 span {
+    font-family: 'Bebas Neue', sans-serif;
+    letter-spacing: 3px;
+}
+
+/* Brand identity */
+.footer-logo {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(24px, 4vw, 36px);
+    font-weight: 800;
+    letter-spacing: 4px;
+}
+
+/* Other headings */
+.event-highlights h3,
+.artist-info h3,
+.ticket-card h3 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-weight: 400;
+    letter-spacing: 1.5px;
+}
+
+/* Highlight headings */
+.event-highlights h3 {
+    font-size: 23px;
+}
+
+/* Artist names */
+.artist-info h3 {
+    font-size: 28px;
+}
+
+/* Ticket names */
+.ticket-card h3 {
+    font-size: 31px;
+}
+
+/* Small section labels */
+.section-label,
+.hero-tag,
+.ticket-type,
+.popular-tag,
+.lineup-coming {
+    font-family: 'Outfit', sans-serif;
+}
+
+/* Footer branding details */
+.footer-logo span {
+    font-family: 'Cinzel', serif;
+}
+
+/* Mobile heading adjustment */
+@media (max-width: 600px) {
+    .hero h1 {
+        font-size: clamp(72px, 16vw, 100px);
+        letter-spacing: 1px;
+    }
+
+    section h2 {
+        letter-spacing: 1px;
+    }
+
+    .footer-logo {
+        letter-spacing: 2px;
+    }
+}
+/* ==========================================
+   GUSII FEST HERO BRAND LOGO
+========================================== */
+
+.gusii-brand {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 28px;
+}
+
+.brand-name {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(25px, 4vw, 42px);
+    font-weight: 800;
+    letter-spacing: 7px;
+    color: #ffffff;
+    text-shadow: 0 0 25px rgba(255, 121, 0, 0.35);
+}
+
+.brand-line {
+    display: block;
+    width: 45px;
+    height: 2px;
+    background: var(--orange);
+}
+
+@media (max-width: 600px) {
+    .gusii-brand {
+        gap: 10px;
+    }
+
+    .brand-name {
+        font-size: 25px;
+        letter-spacing: 4px;
+    }
+
+    .brand-line {
+        width: 25px;
+    }
+}
