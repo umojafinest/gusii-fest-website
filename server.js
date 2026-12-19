@@ -434,6 +434,7 @@ const totalAmount = testUnitPrice * quantity;
 // ==========================================
 
 app.post("/api/mpesa/callback", async (req, res) => {
+    console.log("MPESA CALLBACK RECEIVED");
     try {
         const callback = req.body?.Body?.stkCallback;
 
@@ -581,9 +582,141 @@ app.get("/api/bookings/:bookingId", async (req, res) => {
     }
 });
 
+
+
 // ==========================================
 // START SERVER
 // ==========================================
+
+// ==========================================
+// M-PESA STK PUSH PAYMENT VERIFICATION
+// ==========================================
+
+app.post("/api/mpesa/verify", async (req, res) => {
+    try {
+        const { bookingId } = req.body;
+
+        if (!bookingId) {
+            return res.status(400).json({
+                success: false,
+                message: "Booking ID is required."
+            });
+        }
+
+        // Find booking
+        const { data: booking, error: findError } = await supabase
+            .from("bookings")
+            .select("*")
+            .eq("booking_id", bookingId)
+            .maybeSingle();
+
+        if (findError) throw findError;
+
+        if (!booking) {
+            return res.status(404).json({
+                success: false,
+                message: "Booking not found."
+            });
+        }
+
+        if (!booking.checkout_request_id) {
+            return res.status(400).json({
+                success: false,
+                message: "No M-Pesa checkout request found."
+            });
+        }
+
+        // Do not query an already verified payment again
+        if (booking.payment_status === "paid") {
+            return res.json({
+                success: true,
+                paymentStatus: "paid",
+                message: "Payment already verified."
+            });
+        }
+
+        // Prepare Safaricom STK Query
+        const shortcode = process.env.MPESA_SHORTCODE;
+        const passkey = process.env.MPESA_PASSKEY;
+
+        if (!shortcode || !passkey) {
+            throw new Error("Missing M-Pesa configuration.");
+        }
+
+        const token = await getAccessToken();
+        const timestamp = getTimestamp();
+
+        const password = Buffer.from(
+            shortcode + passkey + timestamp
+        ).toString("base64");
+
+        const queryResponse = await axios.post(
+            `${BASE_URL}/mpesa/stkpushquery/v1/query`,
+            {
+                BusinessShortCode: shortcode,
+                Password: password,
+                Timestamp: timestamp,
+                CheckoutRequestID: booking.checkout_request_id
+            },
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    "Content-Type": "application/json"
+                },
+                timeout: 30000
+            }
+        );
+
+        const result = queryResponse.data;
+        const resultCode = Number(result.ResultCode);
+
+        console.log("STK QUERY RESULT:", result);
+
+        // Only mark paid when Safaricom confirms ResultCode 0
+        if (
+            result.ResponseCode === "0" &&
+            result.ResultCode !== undefined &&
+            resultCode === 0
+        ) {
+            const { error: updateError } = await supabase
+                .from("bookings")
+                .update({
+                    payment_status: "paid",
+                    updated_at: new Date().toISOString()
+                })
+                .eq("booking_id", bookingId);
+
+            if (updateError) throw updateError;
+
+            return res.json({
+                success: true,
+                paymentStatus: "paid",
+                message: "Payment successfully verified."
+            });
+        }
+
+        // Payment is not yet confirmed
+        return res.json({
+            success: true,
+            paymentStatus: booking.payment_status,
+            message: result.ResultDesc ||
+                "Payment has not yet been confirmed.",
+            safaricomResultCode:
+                result.ResultCode ?? null
+        });
+
+    } catch (error) {
+        console.error(
+            "STK verification error:",
+            error.response?.data || error.message
+        );
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to verify payment at this time."
+        });
+    }
+});
 
 app.listen(PORT, () => {
     console.log("--------------------------------");
