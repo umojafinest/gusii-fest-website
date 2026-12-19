@@ -592,6 +592,11 @@ app.get("/api/bookings/:bookingId", async (req, res) => {
 // M-PESA STK PUSH PAYMENT VERIFICATION
 // ==========================================
 
+
+ // ==========================================
+ // M-PESA VERIFICATION + AUTOMATIC TICKETS
+ // ==========================================
+
 app.post("/api/mpesa/verify", async (req, res) => {
     try {
         const { bookingId } = req.body;
@@ -619,6 +624,33 @@ app.post("/api/mpesa/verify", async (req, res) => {
             });
         }
 
+        // Function to issue tickets safely
+        async function issueTickets() {
+            const { data: tickets, error } = await supabase
+                .rpc("issue_booking_tickets", {
+                    p_booking_id: bookingId
+                });
+
+            if (error) throw error;
+
+            return tickets || [];
+        }
+
+        // If already paid, ensure tickets exist
+        if (booking.payment_status === "paid") {
+            const tickets = await issueTickets();
+
+            return res.json({
+                success: true,
+                paymentStatus: "paid",
+                ticketCount: tickets.length,
+                tickets: tickets.map(ticket => ({
+                    ticketNumber: ticket.ticket_number
+                })),
+                message: "Payment verified and tickets available."
+            });
+        }
+
         if (!booking.checkout_request_id) {
             return res.status(400).json({
                 success: false,
@@ -626,16 +658,7 @@ app.post("/api/mpesa/verify", async (req, res) => {
             });
         }
 
-        // Do not query an already verified payment again
-        if (booking.payment_status === "paid") {
-            return res.json({
-                success: true,
-                paymentStatus: "paid",
-                message: "Payment already verified."
-            });
-        }
-
-        // Prepare Safaricom STK Query
+        // Safaricom configuration
         const shortcode = process.env.MPESA_SHORTCODE;
         const passkey = process.env.MPESA_PASSKEY;
 
@@ -650,6 +673,7 @@ app.post("/api/mpesa/verify", async (req, res) => {
             shortcode + passkey + timestamp
         ).toString("base64");
 
+        // Query Safaricom
         const queryResponse = await axios.post(
             `${BASE_URL}/mpesa/stkpushquery/v1/query`,
             {
@@ -672,12 +696,13 @@ app.post("/api/mpesa/verify", async (req, res) => {
 
         console.log("STK QUERY RESULT:", result);
 
-        // Only mark paid when Safaricom confirms ResultCode 0
+        // Only accept confirmed successful payments
         if (
             result.ResponseCode === "0" &&
             result.ResultCode !== undefined &&
             resultCode === 0
         ) {
+            // Mark booking as paid
             const { error: updateError } = await supabase
                 .from("bookings")
                 .update({
@@ -688,35 +713,47 @@ app.post("/api/mpesa/verify", async (req, res) => {
 
             if (updateError) throw updateError;
 
+            // Automatically issue tickets
+            const tickets = await issueTickets();
+
+            console.log(
+                "Tickets issued:",
+                bookingId,
+                tickets.length
+            );
+
             return res.json({
                 success: true,
                 paymentStatus: "paid",
-                message: "Payment successfully verified."
+                ticketCount: tickets.length,
+                tickets: tickets.map(ticket => ({
+                    ticketNumber: ticket.ticket_number
+                })),
+                message: "Payment verified and tickets issued successfully."
             });
         }
 
-        // Payment is not yet confirmed
         return res.json({
             success: true,
             paymentStatus: booking.payment_status,
             message: result.ResultDesc ||
                 "Payment has not yet been confirmed.",
-            safaricomResultCode:
-                result.ResultCode ?? null
+            safaricomResultCode: result.ResultCode ?? null
         });
 
     } catch (error) {
         console.error(
-            "STK verification error:",
+            "Payment verification error:",
             error.response?.data || error.message
         );
 
         return res.status(500).json({
             success: false,
-            message: "Unable to verify payment at this time."
+            message: "Unable to verify payment or issue tickets."
         });
     }
 });
+
 
 app.listen(PORT, () => {
     console.log("--------------------------------");
