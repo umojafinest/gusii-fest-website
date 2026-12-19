@@ -626,15 +626,43 @@ app.post("/api/mpesa/verify", async (req, res) => {
 
         // Function to issue tickets safely
         async function issueTickets() {
-            const { data: tickets, error } = await supabase
-                .rpc("issue_booking_tickets", {
-                    p_booking_id: bookingId
-                });
+    // Generate or retrieve tickets
+    const { data: tickets, error } = await supabase
+        .rpc("issue_booking_tickets", {
+            p_booking_id: bookingId
+        });
 
-            if (error) throw error;
+    if (error) throw error;
 
-            return tickets || [];
-        }
+    const issuedTickets = tickets || [];
+
+    // Confirm that all purchased tickets exist
+    if (issuedTickets.length !== booking.quantity) {
+        throw new Error(
+            "Ticket count does not match booking quantity."
+        );
+    }
+
+    // Update booking ticket status
+    const { error: updateError } = await supabase
+        .from("bookings")
+        .update({
+            ticket_status: "issued",
+            updated_at: new Date().toISOString()
+        })
+        .eq("booking_id", bookingId)
+        .eq("payment_status", "paid");
+
+    if (updateError) throw updateError;
+
+    console.log(
+        "Tickets successfully issued:",
+        bookingId,
+        issuedTickets.length
+    );
+
+    return issuedTickets;
+}
 
         // If already paid, ensure tickets exist
         if (booking.payment_status === "paid") {
