@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const express = require("express");
@@ -17,14 +16,14 @@ app.use(express.static(path.join(__dirname, "public")));
 const PORT = process.env.PORT || 3000;
 
 // ==========================================
-// SUPABASE DATABASE CONNECTION
+// SUPABASE CONNECTION
 // ==========================================
 
 if (
     !process.env.SUPABASE_URL ||
     !process.env.SUPABASE_SERVICE_ROLE_KEY
 ) {
-    console.error("Missing Supabase environment variables.");
+    console.error("Missing Supabase credentials.");
     process.exit(1);
 }
 
@@ -40,13 +39,17 @@ const supabase = createClient(
 );
 
 // ==========================================
-// M-PESA ENVIRONMENT
+// MEGAPAY CONFIGURATION
 // ==========================================
 
-const BASE_URL =
-    process.env.MPESA_ENV === "production"
-        ? "https://api.safaricom.co.ke"
-        : "https://sandbox.safaricom.co.ke";
+const MEGAPAY_API_KEY = process.env.MEGAPAY_API_KEY;
+const MEGAPAY_EMAIL = process.env.MEGAPAY_EMAIL;
+
+const LIVE_ENABLED =
+    process.env.MEGAPAY_LIVE_ENABLED === "true";
+
+const MEGAPAY_BASE_URL =
+    "https://megapay.co.ke/backend/v1";
 
 // ==========================================
 // TICKET PRICES
@@ -81,7 +84,7 @@ function getTicketPrice(ticket) {
         type === "flashsaleregular"
     ) {
         if (!isFlashSaleActive()) {
-            throw new Error("The regular flash sale has expired.");
+            throw new Error("Flash sale has expired.");
         }
 
         return TICKET_PRICES.flashsale;
@@ -105,6 +108,37 @@ function getTicketPrice(ticket) {
 }
 
 // ==========================================
+// FORMAT PHONE NUMBER
+// ==========================================
+
+function formatPhone(phone) {
+    let number = String(phone || "")
+        .replace(/\s+/g, "");
+
+    if (number.startsWith("+254")) {
+        number = number.substring(1);
+    } else if (number.startsWith("0")) {
+        number = "254" + number.substring(1);
+    }
+
+    if (!/^254[17]\d{8}$/.test(number)) {
+        throw new Error("Enter a valid Kenyan phone number.");
+    }
+
+    return number;
+}
+
+// ==========================================
+// CHECK MEGAPAY CONFIGURATION
+// ==========================================
+
+function checkMegaPayConfig() {
+    if (!MEGAPAY_API_KEY || !MEGAPAY_EMAIL) {
+        throw new Error("MegaPay credentials are missing.");
+    }
+}
+
+// ==========================================
 // HEALTH CHECK
 // ==========================================
 
@@ -115,21 +149,18 @@ app.get("/api/health", async (req, res) => {
             .select("booking_id")
             .limit(1);
 
-        if (error) {
-            throw error;
-        }
+        if (error) throw error;
 
         res.json({
             success: true,
             message: "GUSII FEST server is running!",
             database: "connected",
-            environment: process.env.MPESA_ENV || "not_configured",
+            paymentProvider: "MegaPay",
+            livePaymentsEnabled: LIVE_ENABLED,
             flashSaleActive: isFlashSaleActive()
         });
 
     } catch (error) {
-        console.error("Database health check failed:", error.message);
-
         res.status(500).json({
             success: false,
             message: "Database connection failed."
@@ -147,6 +178,7 @@ app.get("/api/ticket-prices", (req, res) => {
         currency: "KES",
         flashSaleActive: isFlashSaleActive(),
         flashSaleExpiry: FLASH_SALE_EXPIRY.toISOString(),
+
         regular: isFlashSaleActive() ? 700 : 1000,
         regularOriginal: 1000,
         vip: 2500,
@@ -155,103 +187,22 @@ app.get("/api/ticket-prices", (req, res) => {
 });
 
 // ==========================================
-// GET DARAJA ACCESS TOKEN
-// ==========================================
-
-async function getAccessToken() {
-    const response = await axios.get(
-        `${BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
-        {
-            auth: {
-                username: process.env.MPESA_CONSUMER_KEY,
-                password: process.env.MPESA_CONSUMER_SECRET
-            },
-            timeout: 15000
-        }
-    );
-
-    return response.data.access_token;
-}
-
-// ==========================================
-// FORMAT KENYAN PHONE NUMBER
-// ==========================================
-
-function formatPhone(phone) {
-    let number = String(phone || "").replace(/\s+/g, "");
-
-    if (number.startsWith("+254")) {
-        number = number.substring(1);
-    } else if (number.startsWith("0")) {
-        number = "254" + number.substring(1);
-    }
-
-    if (!/^254[17]\d{8}$/.test(number)) {
-        throw new Error("Enter a valid Kenyan mobile number.");
-    }
-
-    return number;
-}
-
-// ==========================================
-// GENERATE KENYAN TIMESTAMP
-// ==========================================
-
-function getTimestamp() {
-    const parts = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Africa/Nairobi",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23"
-    }).formatToParts(new Date());
-
-    const values = {};
-
-    for (const part of parts) {
-        values[part.type] = part.value;
-    }
-
-    return (
-        values.year +
-        values.month +
-        values.day +
-        values.hour +
-        values.minute +
-        values.second
-    );
-}
-
-// ==========================================
-// START M-PESA SANDBOX PAYMENT
+// START MEGAPAY PAYMENT
 // ==========================================
 
 app.post("/api/mpesa/stkpush", async (req, res) => {
     let bookingId = null;
 
     try {
-        if (process.env.MPESA_ENV !== "sandbox") {
+        // Prevent accidental live payments
+        if (!LIVE_ENABLED) {
             return res.status(403).json({
                 success: false,
-                message: "Live payments are not enabled yet."
+                message: "Live payments are currently disabled."
             });
         }
 
-        const callbackURL = process.env.MPESA_CALLBACK_URL;
-
-        if (
-            !callbackURL ||
-            !callbackURL.startsWith("https://") ||
-            callbackURL.includes("your-public-https-address")
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Configure a public HTTPS callback URL first."
-            });
-        }
+        checkMegaPayConfig();
 
         const name = String(req.body.name || "").trim();
         const ticket = String(req.body.ticket || "").trim();
@@ -271,7 +222,7 @@ app.post("/api/mpesa/stkpush", async (req, res) => {
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Ticket quantity must be between 1 and 10."
+                message: "Quantity must be between 1 and 10."
             });
         }
 
@@ -281,6 +232,7 @@ app.post("/api/mpesa/stkpush", async (req, res) => {
         try {
             phone = formatPhone(req.body.phone);
             unitPrice = getTicketPrice(ticket);
+
         } catch (error) {
             return res.status(400).json({
                 success: false,
@@ -288,40 +240,22 @@ app.post("/api/mpesa/stkpush", async (req, res) => {
             });
         }
 
-      // TEMPORARY SANDBOX TEST PRICE
-const testUnitPrice =
-    process.env.MPESA_ENV === "sandbox" ? 1 : unitPrice;
-
-const totalAmount = testUnitPrice * quantity;
-
-        const shortcode = process.env.MPESA_SHORTCODE;
-        const passkey = process.env.MPESA_PASSKEY;
-
-        if (!shortcode || !passkey) {
-            throw new Error("Missing M-Pesa configuration.");
-        }
-
-        const token = await getAccessToken();
-        const timestamp = getTimestamp();
-
-        const password = Buffer.from(
-            shortcode + passkey + timestamp
-        ).toString("base64");
+        const totalAmount = unitPrice * quantity;
 
         bookingId = "FEST-" + crypto.randomUUID();
 
-        // SAVE BOOKING PERMANENTLY BEFORE PAYMENT REQUEST
+        // Save booking before requesting payment
 
         const booking = {
             booking_id: bookingId,
-            name,
-            phone,
-            ticket,
-            quantity,
-           unit_price: testUnitPrice,
+            name: name,
+            phone: phone,
+            ticket: ticket,
+            quantity: quantity,
+            unit_price: unitPrice,
             amount: totalAmount,
             currency: "KES",
-            environment: "sandbox",
+            environment: "production",
             payment_status: "pending",
             ticket_status: "not_issued",
             checkout_request_id: null,
@@ -335,31 +269,22 @@ const totalAmount = testUnitPrice * quantity;
             .from("bookings")
             .insert(booking);
 
-        if (insertError) {
-            throw insertError;
-        }
+        if (insertError) throw insertError;
 
-        // SEND STK PUSH
+        // Send STK request to MegaPay
 
         try {
             const response = await axios.post(
-                `${BASE_URL}/mpesa/stkpush/v1/processrequest`,
+                `${MEGAPAY_BASE_URL}/initiatestk`,
                 {
-                    BusinessShortCode: shortcode,
-                    Password: password,
-                    Timestamp: timestamp,
-                    TransactionType: "CustomerPayBillOnline",
-                    Amount: totalAmount,
-                    PartyA: phone,
-                    PartyB: shortcode,
-                    PhoneNumber: phone,
-                    CallBackURL: callbackURL,
-                    AccountReference: "GUSIIFEST",
-                    TransactionDesc: "Festival ticket payment"
+                    api_key: MEGAPAY_API_KEY,
+                    email: MEGAPAY_EMAIL,
+                    amount: totalAmount,
+                    msisdn: phone,
+                    reference: bookingId
                 },
                 {
                     headers: {
-                        Authorization: `Bearer ${token}`,
                         "Content-Type": "application/json"
                     },
                     timeout: 30000
@@ -368,164 +293,281 @@ const totalAmount = testUnitPrice * quantity;
 
             const data = response.data;
 
+            if (
+                String(data.success) !== "200" ||
+                !data.transaction_request_id
+            ) {
+                throw new Error(
+                    data.message || "MegaPay rejected the request."
+                );
+            }
+
             const { error: updateError } = await supabase
                 .from("bookings")
                 .update({
                     checkout_request_id:
-                        data.CheckoutRequestID || null,
-
-                    merchant_request_id:
-                        data.MerchantRequestID || null,
+                        String(data.transaction_request_id),
 
                     updated_at: new Date().toISOString()
                 })
                 .eq("booking_id", bookingId);
 
-            if (updateError) {
-                throw updateError;
-            }
+            if (updateError) throw updateError;
 
-            res.json({
+            return res.json({
                 success: true,
-                message: "STK request accepted. Payment is not yet confirmed.",
-                bookingId,
-                ticket,
-                quantity,
-                unitPrice: testUnitPrice,
+                message: "STK request sent. Enter your M-Pesa PIN.",
+
+                bookingId: bookingId,
+                ticket: ticket,
+                quantity: quantity,
+                unitPrice: unitPrice,
                 amount: totalAmount,
                 currency: "KES",
-                checkoutRequestId: data.CheckoutRequestID,
+
+                checkoutRequestId:
+                    data.transaction_request_id,
+
                 paymentStatus: "pending"
             });
 
         } catch (paymentError) {
+
             console.error(
-                "STK request failed:",
-                paymentError.response?.data || paymentError.message
+                "MegaPay request failed for booking:",
+                bookingId
             );
 
             await supabase
                 .from("bookings")
                 .update({
-                    payment_status: "request_failed",
+                    payment_status: "request_uncertain",
                     updated_at: new Date().toISOString()
                 })
                 .eq("booking_id", bookingId);
 
             return res.status(502).json({
                 success: false,
-                message: "Payment request failed. Please try again.",
-                bookingId
+                message:
+                    "Payment request could not be confirmed. Do not retry immediately.",
+                bookingId: bookingId
             });
         }
 
     } catch (error) {
+
         console.error("Booking error:", error.message);
 
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
-            message: "Unable to process booking. Please try again."
+            message: "Unable to process booking."
         });
     }
 });
 
 // ==========================================
-// M-PESA CALLBACK
+// AUTOMATIC TICKET GENERATION
 // ==========================================
 
-app.post("/api/mpesa/callback", async (req, res) => {
-    console.log("MPESA CALLBACK RECEIVED");
-    try {
-        const callback = req.body?.Body?.stkCallback;
+async function issueTickets(booking) {
 
-        if (!callback || !callback.CheckoutRequestID) {
+    const { data: tickets, error } = await supabase
+        .rpc("issue_booking_tickets", {
+            p_booking_id: booking.booking_id
+        });
+
+    if (error) throw error;
+
+    const issuedTickets = tickets || [];
+
+    if (issuedTickets.length !== booking.quantity) {
+        throw new Error("Ticket count mismatch.");
+    }
+
+    const { error: updateError } = await supabase
+        .from("bookings")
+        .update({
+            ticket_status: "issued",
+            updated_at: new Date().toISOString()
+        })
+        .eq("booking_id", booking.booking_id)
+        .eq("payment_status", "paid");
+
+    if (updateError) throw updateError;
+
+    return issuedTickets.map(ticket => ({
+        ticketNumber: ticket.ticket_number
+    }));
+}
+
+// ==========================================
+// VERIFY MEGAPAY PAYMENT
+// ==========================================
+
+app.post("/api/mpesa/verify", async (req, res) => {
+    try {
+        const bookingId = req.body.bookingId;
+
+        if (!bookingId) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid callback data."
+                message: "Booking ID is required."
             });
         }
 
-        const checkoutId = callback.CheckoutRequestID;
-        const resultCode = Number(callback.ResultCode);
-
-        const { data: booking, error: findError } = await supabase
+        const { data: booking, error } = await supabase
             .from("bookings")
             .select("*")
-            .eq("checkout_request_id", checkoutId)
+            .eq("booking_id", bookingId)
             .maybeSingle();
 
-        if (findError) {
-            throw findError;
+        if (error) throw error;
+
+        if (!booking) {
+            return res.status(404).json({
+                success: false,
+                message: "Booking not found."
+            });
         }
 
-        if (booking) {
-            let paymentStatus;
+        // Only previously verified payments can
+        // receive tickets without another query.
 
-            if (resultCode === 0) {
-                paymentStatus = "callback_success_unverified";
-            } else if (resultCode === 1032) {
-                paymentStatus = "cancelled";
-            } else if (resultCode === 1037) {
-                paymentStatus = "timeout";
-            } else {
-                paymentStatus = "failed";
-            }
+        if (booking.payment_status === "paid") {
 
-            const metadata =
-                callback.CallbackMetadata?.Item || [];
+            const tickets = await issueTickets(booking);
 
-            const receipt = metadata.find(
-                item => item.Name === "MpesaReceiptNumber"
-            );
-
-            const { error: updateError } = await supabase
-                .from("bookings")
-                .update({
-                    payment_status: paymentStatus,
-
-                    mpesa_receipt_number:
-                        receipt?.Value || booking.mpesa_receipt_number,
-
-                    callback_result_code: resultCode,
-
-                    callback_description:
-                        callback.ResultDesc || null,
-
-                    updated_at: new Date().toISOString()
-                })
-                .eq("booking_id", booking.booking_id);
-
-            if (updateError) {
-                throw updateError;
-            }
-
-            console.log("Booking updated:", booking.booking_id);
-            console.log("Payment status:", paymentStatus);
-
-        } else {
-            console.log(
-                "Callback received for unknown checkout:",
-                checkoutId
-            );
+            return res.json({
+                success: true,
+                paymentStatus: "paid",
+                ticketCount: tickets.length,
+                tickets: tickets,
+                message: "Payment verified. Tickets issued."
+            });
         }
 
-        res.json({
-            ResultCode: 0,
-            ResultDesc: "Callback received"
+        if (!booking.checkout_request_id) {
+            return res.status(400).json({
+                success: false,
+                message: "Payment request ID is missing."
+            });
+        }
+
+        checkMegaPayConfig();
+
+        // Query MegaPay directly
+
+        const response = await axios.post(
+            `${MEGAPAY_BASE_URL}/transactionstatus`,
+            {
+                api_key: MEGAPAY_API_KEY,
+                email: MEGAPAY_EMAIL,
+
+                transaction_request_id:
+                    booking.checkout_request_id
+            },
+            {
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                timeout: 30000
+            }
+        );
+
+        const result = response.data;
+
+        const completed =
+            String(result.ResultCode) === "200" &&
+            String(result.TransactionStatus).toLowerCase()
+                === "completed" &&
+            String(result.TransactionCode) === "0";
+
+        if (!completed) {
+            return res.json({
+                success: true,
+                paymentStatus: "pending",
+                message: "Payment has not been confirmed."
+            });
+        }
+
+        // Verify amount, reference, phone and receipt
+
+        const correctAmount =
+            Number(result.TransactionAmount) ===
+            Number(booking.amount);
+
+        const correctReference =
+            String(result.TransactionReference) ===
+            String(booking.booking_id);
+
+        let correctPhone = false;
+
+        try {
+            correctPhone =
+                formatPhone(result.Msisdn) === booking.phone;
+        } catch (error) {
+            correctPhone = false;
+        }
+
+        const receipt =
+            String(result.TransactionReceipt || "").trim();
+
+        if (
+            !correctAmount ||
+            !correctReference ||
+            !correctPhone ||
+            !receipt
+        ) {
+            return res.status(409).json({
+                success: false,
+                paymentStatus: "unverified",
+                message: "Payment details do not match."
+            });
+        }
+
+        // Mark as paid only after verification
+
+        const { error: updateError } = await supabase
+            .from("bookings")
+            .update({
+                payment_status: "paid",
+                mpesa_receipt_number: receipt,
+                callback_result_code: 0,
+                callback_description: "Verified by MegaPay",
+                updated_at: new Date().toISOString()
+            })
+            .eq("booking_id", bookingId);
+
+        if (updateError) throw updateError;
+
+        // Generate tickets automatically
+
+        const tickets = await issueTickets(booking);
+
+        return res.json({
+            success: true,
+            paymentStatus: "paid",
+            ticketCount: tickets.length,
+            tickets: tickets,
+            message: "Payment verified. Tickets issued successfully."
         });
 
     } catch (error) {
-        console.error("Callback processing error:", error.message);
 
-        res.status(500).json({
-            ResultCode: 1,
-            ResultDesc: "Callback processing failed"
+        console.error(
+            "Payment verification failed:",
+            error.message
+        );
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to verify payment."
         });
     }
 });
 
 // ==========================================
-// CHECK BOOKING PAYMENT STATUS
+// CHECK BOOKING STATUS
 // ==========================================
 
 app.get("/api/bookings/:bookingId", async (req, res) => {
@@ -545,9 +587,7 @@ app.get("/api/bookings/:bookingId", async (req, res) => {
             .eq("booking_id", req.params.bookingId)
             .maybeSingle();
 
-        if (error) {
-            throw error;
-        }
+        if (error) throw error;
 
         if (!booking) {
             return res.status(404).json({
@@ -558,8 +598,9 @@ app.get("/api/bookings/:bookingId", async (req, res) => {
 
         res.set("Cache-Control", "no-store");
 
-        res.json({
+        return res.json({
             success: true,
+
             booking: {
                 bookingId: booking.booking_id,
                 ticket: booking.ticket,
@@ -573,223 +614,28 @@ app.get("/api/bookings/:bookingId", async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Booking lookup error:", error.message);
 
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Unable to retrieve booking."
         });
     }
 });
 
-
-
 // ==========================================
 // START SERVER
 // ==========================================
 
-// ==========================================
-// M-PESA STK PUSH PAYMENT VERIFICATION
-// ==========================================
-
-
- // ==========================================
- // M-PESA VERIFICATION + AUTOMATIC TICKETS
- // ==========================================
-
-app.post("/api/mpesa/verify", async (req, res) => {
-    try {
-        const { bookingId } = req.body;
-
-        if (!bookingId) {
-            return res.status(400).json({
-                success: false,
-                message: "Booking ID is required."
-            });
-        }
-
-        // Find booking
-        const { data: booking, error: findError } = await supabase
-            .from("bookings")
-            .select("*")
-            .eq("booking_id", bookingId)
-            .maybeSingle();
-
-        if (findError) throw findError;
-
-        if (!booking) {
-            return res.status(404).json({
-                success: false,
-                message: "Booking not found."
-            });
-        }
-
-        // Function to issue tickets safely
-        async function issueTickets() {
-    // Generate or retrieve tickets
-    const { data: tickets, error } = await supabase
-        .rpc("issue_booking_tickets", {
-            p_booking_id: bookingId
-        });
-
-    if (error) throw error;
-
-    const issuedTickets = tickets || [];
-
-    // Confirm that all purchased tickets exist
-    if (issuedTickets.length !== booking.quantity) {
-        throw new Error(
-            "Ticket count does not match booking quantity."
-        );
-    }
-
-    // Update booking ticket status
-    const { error: updateError } = await supabase
-        .from("bookings")
-        .update({
-            ticket_status: "issued",
-            updated_at: new Date().toISOString()
-        })
-        .eq("booking_id", bookingId)
-        .eq("payment_status", "paid");
-
-    if (updateError) throw updateError;
-
-    console.log(
-        "Tickets successfully issued:",
-        bookingId,
-        issuedTickets.length
-    );
-
-    return issuedTickets;
-}
-
-        // If already paid, ensure tickets exist
-        if (booking.payment_status === "paid") {
-            const tickets = await issueTickets();
-
-            return res.json({
-                success: true,
-                paymentStatus: "paid",
-                ticketCount: tickets.length,
-                tickets: tickets.map(ticket => ({
-                    ticketNumber: ticket.ticket_number
-                })),
-                message: "Payment verified and tickets available."
-            });
-        }
-
-        if (!booking.checkout_request_id) {
-            return res.status(400).json({
-                success: false,
-                message: "No M-Pesa checkout request found."
-            });
-        }
-
-        // Safaricom configuration
-        const shortcode = process.env.MPESA_SHORTCODE;
-        const passkey = process.env.MPESA_PASSKEY;
-
-        if (!shortcode || !passkey) {
-            throw new Error("Missing M-Pesa configuration.");
-        }
-
-        const token = await getAccessToken();
-        const timestamp = getTimestamp();
-
-        const password = Buffer.from(
-            shortcode + passkey + timestamp
-        ).toString("base64");
-
-        // Query Safaricom
-        const queryResponse = await axios.post(
-            `${BASE_URL}/mpesa/stkpushquery/v1/query`,
-            {
-                BusinessShortCode: shortcode,
-                Password: password,
-                Timestamp: timestamp,
-                CheckoutRequestID: booking.checkout_request_id
-            },
-            {
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                    "Content-Type": "application/json"
-                },
-                timeout: 30000
-            }
-        );
-
-        const result = queryResponse.data;
-        const resultCode = Number(result.ResultCode);
-
-        console.log("STK QUERY RESULT:", result);
-
-        // Only accept confirmed successful payments
-        if (
-            result.ResponseCode === "0" &&
-            result.ResultCode !== undefined &&
-            resultCode === 0
-        ) {
-            // Mark booking as paid
-            const { error: updateError } = await supabase
-                .from("bookings")
-                .update({
-                    payment_status: "paid",
-                    updated_at: new Date().toISOString()
-                })
-                .eq("booking_id", bookingId);
-
-            if (updateError) throw updateError;
-
-            // Automatically issue tickets
-            const tickets = await issueTickets();
-
-            console.log(
-                "Tickets issued:",
-                bookingId,
-                tickets.length
-            );
-
-            return res.json({
-                success: true,
-                paymentStatus: "paid",
-                ticketCount: tickets.length,
-                tickets: tickets.map(ticket => ({
-                    ticketNumber: ticket.ticket_number
-                })),
-                message: "Payment verified and tickets issued successfully."
-            });
-        }
-
-        return res.json({
-            success: true,
-            paymentStatus: booking.payment_status,
-            message: result.ResultDesc ||
-                "Payment has not yet been confirmed.",
-            safaricomResultCode: result.ResultCode ?? null
-        });
-
-    } catch (error) {
-        console.error(
-            "Payment verification error:",
-            error.response?.data || error.message
-        );
-
-        return res.status(500).json({
-            success: false,
-            message: "Unable to verify payment or issue tickets."
-        });
-    }
-});
-
-
 app.listen(PORT, () => {
+
     console.log("--------------------------------");
     console.log(" GUSII FEST PAYMENT SERVER");
     console.log("--------------------------------");
     console.log(`Server running on port ${PORT}`);
-    console.log(`Environment: ${process.env.MPESA_ENV}`);
-    console.log(`Flash sale active: ${isFlashSaleActive()}`);
+    console.log("Payment provider: MegaPay");
     console.log("Database: Supabase");
+    console.log(`Live payments enabled: ${LIVE_ENABLED}`);
+    console.log(`Flash sale active: ${isFlashSaleActive()}`);
     console.log("--------------------------------");
+
 });
