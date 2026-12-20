@@ -544,15 +544,6 @@ app.get("/api/ticket-prices", (req, res) => {
 // MEGAPAY WEBHOOK
 // ==========================================
 
-// This endpoint does not trust the callback as
-// proof of payment.
-//
-// MegaPay sender authentication and webhook
-// routing must still be confirmed with the provider.
-//
-// Never change the client's existing Binary
-// website webhook without their authorization.
-
 app.post(
     "/api/megapay/webhook",
     webhookLimiter,
@@ -568,81 +559,58 @@ app.post(
             ) {
                 return res.status(400).json({
                     success: false,
-                    message:
-                        "Invalid MegaPay notification."
+                    message: "Invalid MegaPay notification."
                 });
             }
 
             if (Number(callback.ResponseCode) !== 0) {
                 return res.status(200).json({
                     success: true,
-                    message:
-                        "Unsuccessful notification received."
+                    message: "Unsuccessful notification received."
                 });
             }
 
             const bookingId = String(
                 callback.TransactionReference
-            );
+            ).trim();
 
-            // Ignore references belonging to other
-            // websites using the client's account.
             if (!bookingId.startsWith("FEST-")) {
                 return res.status(200).json({
                     success: true,
-                    message:
-                        "Notification is not for Gusii Fest."
+                    message: "Not a Gusii Fest transaction."
                 });
             }
 
-            const booking =
-                await findBooking(bookingId);
+            const booking = await findBooking(bookingId);
 
             if (!booking) {
                 return res.status(200).json({
                     success: true,
-                    message:
-                        "No matching Gusii Fest booking."
+                    message: "No matching booking."
                 });
             }
 
-            // Do not assume that the webhook ID and
-            // MegaPay transaction request ID are the
-            // same. This mapping needs confirmation.
+            // MegaPay's CheckoutRequestID is not the same
+            // identifier as the transaction_request_id
+            // returned when initiating STK.
             //
-            // Until confirmed, only accept callbacks
-            // whose IDs actually match.
+            // Do not compare these two identifiers.
+            // Verify the transaction independently below.
 
-            if (
-                !booking.checkout_request_id ||
-                String(callback.CheckoutRequestID) !==
-                String(booking.checkout_request_id)
-            ) {
-                return res.status(409).json({
-                    success: false,
-                    message:
-                        "Checkout reference mismatch."
-                });
-            }
-
-            // Independently verify payment with
-            // MegaPay before issuing any tickets.
             const result =
                 await processVerifiedPayment(booking);
 
             if (result.paymentStatus !== "paid") {
                 return res.status(202).json({
                     success: true,
-                    paymentStatus:
-                        result.paymentStatus,
+                    paymentStatus: result.paymentStatus,
                     message: result.message
                 });
             }
 
             return res.status(200).json({
                 success: true,
-                message:
-                    "Verified payment processed.",
+                message: "Verified payment processed.",
                 bookingId: bookingId,
                 ticketCount: result.ticketCount
             });
@@ -655,13 +623,11 @@ app.post(
 
             return res.status(500).json({
                 success: false,
-                message:
-                    "Webhook processing failed."
+                message: "Webhook processing failed."
             });
         }
     }
 );
-
 // ==========================================
 // START MEGAPAY PAYMENT
 // ==========================================
@@ -828,22 +794,35 @@ app.post(
             const data = response.data;
 
             if (
-                !data ||
-                String(data.success) !== "200" ||
-                !data.transaction_request_id
-            ) {
-                return res.status(502).json({
-                    success: false,
-                    paymentStatus: "unconfirmed",
+    !data ||
+    String(data.success) !== "200" ||
+    !data.transaction_request_id
+) {
+    console.error(
+        "MegaPay initiation response was not successful:",
+        {
+            httpStatus: response.status,
+            responseKeys:
+                data && typeof data === "object"
+                    ? Object.keys(data)
+                    : [],
+            providerSuccess:
+                data?.success ?? null,
+            hasTransactionRequestId:
+                Boolean(data?.transaction_request_id)
+        }
+    );
 
-                    message: getProviderMessage(data),
+    return res.status(502).json({
+        success: false,
+        paymentStatus: "unconfirmed",
 
-                    bookingId: bookingId,
-                    bookingAccessToken:
-                        bookingAccessToken
-                });
-            }
+        message: getProviderMessage(data),
 
+        bookingId: bookingId,
+        bookingAccessToken: bookingAccessToken
+    });
+}
             // Save the provider transaction ID.
             const { error: updateError } =
                 await supabase
