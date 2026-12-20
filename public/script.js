@@ -1,3 +1,4 @@
+
 /* ==========================================
    GUSII FEST - CHRISTMAS & NEW YEAR EDITION
    MEGAPAY PAYMENT INTEGRATION
@@ -12,6 +13,55 @@ let selectedTicket = "";
 let bookingInProgress = false;
 let verificationTimer = null;
 let currentBookingId = null;
+let currentBookingAccessToken = "";
+let requestOutcomeUnknown = false;
+
+// ==========================================
+// 0. RESTORE SAVED BOOKING
+// ==========================================
+
+try {
+    currentBookingId =
+        sessionStorage.getItem("gusiiFestBookingId") || null;
+
+    currentBookingAccessToken =
+        sessionStorage.getItem("gusiiFestBookingAccessToken") || "";
+
+    requestOutcomeUnknown =
+        sessionStorage.getItem("gusiiFestRequestUncertain") === "true";
+} catch (error) {
+    console.warn("Unable to restore booking session:", error);
+}
+
+function saveBookingCredentials(bookingId, accessToken) {
+    currentBookingId = bookingId;
+    currentBookingAccessToken = accessToken;
+
+    try {
+        sessionStorage.setItem("gusiiFestBookingId", bookingId);
+        sessionStorage.setItem(
+            "gusiiFestBookingAccessToken",
+            accessToken
+        );
+        sessionStorage.removeItem("gusiiFestRequestUncertain");
+    } catch (error) {
+        console.error("Unable to save booking credentials:", error);
+    }
+}
+
+function clearBookingCredentials() {
+    currentBookingId = null;
+    currentBookingAccessToken = "";
+    requestOutcomeUnknown = false;
+
+    try {
+        sessionStorage.removeItem("gusiiFestBookingId");
+        sessionStorage.removeItem("gusiiFestBookingAccessToken");
+        sessionStorage.removeItem("gusiiFestRequestUncertain");
+    } catch (error) {
+        console.warn("Unable to clear booking session:", error);
+    }
+}
 
 // ==========================================
 // 1. TICKET PRICES
@@ -25,13 +75,10 @@ function getTicketPrice(ticket) {
     switch (ticket.toLowerCase()) {
         case "regular":
             return isFlashSaleActive() ? 700 : 1000;
-
         case "vip":
             return 2500;
-
         case "vvip":
             return 3500;
-
         default:
             return 0;
     }
@@ -46,10 +93,7 @@ function formatPrice(amount) {
 // ==========================================
 
 function updateTimer(target, prefix = "") {
-    const distance = Math.max(
-        0,
-        target.getTime() - Date.now()
-    );
+    const distance = Math.max(0, target.getTime() - Date.now());
 
     const values = {
         days: Math.floor(distance / 86400000),
@@ -72,9 +116,7 @@ function updateCountdowns() {
     updateTimer(flashSaleExpiry, "sale-");
 
     if (Date.now() >= festivalDate.getTime()) {
-        const heading = document.querySelector(
-            ".countdown-section h2"
-        );
+        const heading = document.querySelector(".countdown-section h2");
 
         if (heading) {
             heading.textContent = "FESTIVAL START TIME REACHED";
@@ -86,7 +128,7 @@ updateCountdowns();
 setInterval(updateCountdowns, 1000);
 
 // ==========================================
-// 3. AUTOMATIC FLASH SALE EXPIRATION
+// 3. FLASH SALE
 // ==========================================
 
 function updateTicketPrices() {
@@ -143,10 +185,8 @@ function createSnowfall() {
         snowflake.style.left = Math.random() * 100 + "%";
         snowflake.style.fontSize = 8 + Math.random() * 15 + "px";
         snowflake.style.opacity = 0.3 + Math.random() * 0.6;
-        snowflake.style.animationDuration =
-            7 + Math.random() * 10 + "s";
-        snowflake.style.animationDelay =
-            -Math.random() * 15 + "s";
+        snowflake.style.animationDuration = 7 + Math.random() * 10 + "s";
+        snowflake.style.animationDelay = -Math.random() * 15 + "s";
 
         container.appendChild(snowflake);
     }
@@ -155,7 +195,7 @@ function createSnowfall() {
 createSnowfall();
 
 // ==========================================
-// 5. BOOKING MESSAGE HELPER
+// 5. BOOKING MESSAGE
 // ==========================================
 
 function showBookingMessage(message, color = "#ffb13b") {
@@ -174,15 +214,21 @@ function showBookingMessage(message, color = "#ffb13b") {
 function selectTicket(ticketType) {
     if (bookingInProgress) return;
 
+    if (currentBookingId || requestOutcomeUnknown) {
+        alert(
+            "You have an existing booking that needs attention. " +
+            "Please check its status or contact festival support before making another booking."
+        );
+        return;
+    }
+
     const unitPrice = getTicketPrice(ticketType);
 
     if (!unitPrice) return;
 
     selectedTicket = ticketType;
-    currentBookingId = null;
 
     const oldModal = document.getElementById("ticketModal");
-
     if (oldModal) oldModal.remove();
 
     const modal = document.createElement("div");
@@ -202,9 +248,7 @@ function selectTicket(ticketType) {
                 &times;
             </button>
 
-            <span class="section-label">
-                GUSII FEST BOOKING
-            </span>
+            <span class="section-label">GUSII FEST BOOKING</span>
 
             <h2 id="bookingTitle">
                 GET YOUR <span>TICKET.</span>
@@ -216,51 +260,39 @@ function selectTicket(ticketType) {
 
             <div class="booking-summary">
                 <span>SELECTED TICKET</span>
-
                 <strong id="selectedTicketName"></strong>
-
                 <p>Price per ticket: ${formatPrice(unitPrice)}</p>
-
-                <p id="bookingTotal">
-                    Total: ${formatPrice(unitPrice)}
-                </p>
+                <p id="bookingTotal">Total: ${formatPrice(unitPrice)}</p>
             </div>
 
             <label for="ticketName">Full Name</label>
 
-            <input
-                type="text"
-                id="ticketName"
-                placeholder="Enter your full name"
-                maxlength="100"
-                autocomplete="name"
-                required
-            >
+            <input type="text"
+                   id="ticketName"
+                   placeholder="Enter your full name"
+                   maxlength="100"
+                   autocomplete="name"
+                   required>
 
             <label for="ticketPhone">M-Pesa Phone Number</label>
 
-            <input
-                type="tel"
-                id="ticketPhone"
-                placeholder="07XXXXXXXX"
-                maxlength="13"
-                autocomplete="tel"
-                required
-            >
+            <input type="tel"
+                   id="ticketPhone"
+                   placeholder="07XXXXXXXX"
+                   maxlength="13"
+                   autocomplete="tel"
+                   required>
 
             <label for="ticketQuantity">Number of Tickets</label>
 
-            <input
-                type="number"
-                id="ticketQuantity"
-                value="1"
-                min="1"
-                max="10"
-                required
-            >
+            <input type="number"
+                   id="ticketQuantity"
+                   value="1"
+                   min="1"
+                   max="10"
+                   required>
 
-            <button class="modal-pay-button"
-                    id="continueBooking">
+            <button class="modal-pay-button" id="continueBooking">
                 SEND M-PESA PROMPT →
             </button>
 
@@ -273,7 +305,6 @@ function selectTicket(ticketType) {
                aria-live="polite"></p>
 
             <div id="ticketResults"></div>
-
         </div>
     `;
 
@@ -283,8 +314,7 @@ function selectTicket(ticketType) {
     document.getElementById("selectedTicketName").textContent =
         ticketType;
 
-    document.getElementById("closeModal").onclick =
-        closeTicketModal;
+    document.getElementById("closeModal").onclick = closeTicketModal;
 
     modal.addEventListener("click", function(event) {
         if (event.target === modal) {
@@ -317,13 +347,188 @@ function selectTicket(ticketType) {
 }
 
 // ==========================================
+// 6B. VALIDATE AND START BOOKING
+// ==========================================
+
+async function validateBooking() {
+    const button = document.getElementById("continueBooking");
+    const nameInput = document.getElementById("ticketName");
+    const phoneInput = document.getElementById("ticketPhone");
+    const quantityInput = document.getElementById("ticketQuantity");
+
+    if (!button || bookingInProgress) return;
+
+    const name = nameInput.value.trim();
+    const phone = phoneInput.value.trim().replace(/\s/g, "");
+    const quantity = Number(quantityInput.value);
+
+    if (!name || name.length > 100) {
+        showBookingMessage("Please enter your full name.", "#ff5555");
+        nameInput.focus();
+        return;
+    }
+
+    if (!/^(?:\+254|254|0)[17]\d{8}$/.test(phone)) {
+        showBookingMessage(
+            "Please enter a valid Kenyan M-Pesa number.",
+            "#ff5555"
+        );
+        phoneInput.focus();
+        return;
+    }
+
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
+        showBookingMessage(
+            "Please select between 1 and 10 tickets.",
+            "#ff5555"
+        );
+        quantityInput.focus();
+        return;
+    }
+
+    if (!selectedTicket) {
+        showBookingMessage("Please select a ticket first.", "#ff5555");
+        return;
+    }
+
+    bookingInProgress = true;
+    button.disabled = true;
+    button.textContent = "PROCESSING BOOKING...";
+
+    showBookingMessage("Preparing your secure booking. Please wait.");
+
+    try {
+        const response = await fetch(API_URL + "/api/mpesa/stkpush", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                name,
+                phone,
+                ticket: selectedTicket,
+                quantity
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            if (result.bookingId) {
+                if (result.bookingAccessToken) {
+                    saveBookingCredentials(
+                        result.bookingId,
+                        result.bookingAccessToken
+                    );
+                } else {
+                    currentBookingId = result.bookingId;
+                }
+
+                requestOutcomeUnknown = true;
+
+                try {
+                    sessionStorage.setItem(
+                        "gusiiFestRequestUncertain",
+                        "true"
+                    );
+                } catch (error) {
+                    console.warn("Unable to save uncertain request:", error);
+                }
+
+                showBookingMessage(
+                    "Your payment request has an uncertain status. " +
+                    "Reference: " + result.bookingId +
+                    ". Do not try another payment. Contact festival support.",
+                    "#ff5555"
+                );
+
+                button.textContent = "CONTACT SUPPORT";
+                button.disabled = true;
+                bookingInProgress = false;
+                return;
+            }
+
+            showBookingMessage(
+                result.message || "Unable to start your booking.",
+                "#ff5555"
+            );
+
+            button.textContent = "SEND M-PESA PROMPT →";
+            button.disabled = false;
+            bookingInProgress = false;
+            return;
+        }
+
+        if (!result.bookingId || !result.bookingAccessToken) {
+            requestOutcomeUnknown = true;
+
+            try {
+                sessionStorage.setItem(
+                    "gusiiFestRequestUncertain",
+                    "true"
+                );
+            } catch (error) {
+                console.warn("Unable to save request state:", error);
+            }
+
+            showBookingMessage(
+                "The server response is incomplete. Do not submit another payment. Contact support.",
+                "#ff5555"
+            );
+
+            button.textContent = "CONTACT SUPPORT";
+            button.disabled = true;
+            bookingInProgress = false;
+            return;
+        }
+
+        saveBookingCredentials(
+            result.bookingId,
+            result.bookingAccessToken
+        );
+
+        showBookingMessage(
+            "M-Pesa prompt sent. Enter your PIN to complete payment."
+        );
+
+        button.textContent = "WAITING FOR PAYMENT...";
+
+        await verifyPayment(currentBookingId, 0);
+
+    } catch (error) {
+        console.error("Booking request failed:", error);
+
+        requestOutcomeUnknown = true;
+
+        try {
+            sessionStorage.setItem(
+                "gusiiFestRequestUncertain",
+                "true"
+            );
+        } catch (storageError) {
+            console.warn("Unable to save request state:", storageError);
+        }
+
+        showBookingMessage(
+            "We could not confirm whether your booking request reached the server. " +
+            "Do not submit another payment. Contact festival support.",
+            "#ff5555"
+        );
+
+        button.textContent = "CONTACT SUPPORT";
+        button.disabled = true;
+        bookingInProgress = false;
+    }
+}
+
+// ==========================================
 // 7. CLOSE BOOKING POPUP
 // ==========================================
 
 function closeTicketModal() {
     if (bookingInProgress) {
         showBookingMessage(
-            "Please wait while your booking request is being processed."
+            "Please wait while your booking is being processed."
         );
         return;
     }
@@ -374,7 +579,6 @@ function displayTickets(tickets) {
         if (!ticketNumber) return;
 
         const ticketCard = document.createElement("div");
-
         ticketCard.className = "booking-summary";
 
         const label = document.createElement("span");
@@ -401,27 +605,32 @@ async function verifyPayment(bookingId, attempt = 0) {
         return;
     }
 
+    if (!currentBookingAccessToken || !bookingId) {
+        showBookingMessage(
+            "Secure booking credentials are missing. Contact support.",
+            "#ff5555"
+        );
+
+        bookingInProgress = false;
+        button.disabled = true;
+        return;
+    }
+
     const maxAttempts = 20;
 
     try {
-        showBookingMessage(
-            "Checking payment status... Please wait."
-        );
+        showBookingMessage("Checking payment status... Please wait.");
 
-        const response = await fetch(
-            API_URL + "/api/mpesa/verify",
-            {
-                method: "POST",
-
-                headers: {
-                    "Content-Type": "application/json"
-                },
-
-                body: JSON.stringify({
-                    bookingId: bookingId
-                })
-            }
-        );
+        const response = await fetch(API_URL + "/api/mpesa/verify", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                bookingId,
+                bookingAccessToken: currentBookingAccessToken
+            })
+        });
 
         const result = await response.json();
 
@@ -440,8 +649,29 @@ async function verifyPayment(bookingId, attempt = 0) {
             button.textContent = "BOOKING CONFIRMED";
             button.disabled = true;
 
-            bookingInProgress = false;
+            clearBookingCredentials();
 
+            bookingInProgress = false;
+            return;
+        }
+
+        // Stop retrying on definitive client/authentication errors.
+        if (
+            response.status === 400 ||
+            response.status === 401 ||
+            response.status === 403 ||
+            response.status === 404 ||
+            response.status === 409
+        ) {
+            showBookingMessage(
+                result.message ||
+                "We could not verify this booking. Please contact festival support.",
+                "#ff5555"
+            );
+
+            button.textContent = "CONTACT SUPPORT";
+            button.disabled = true;
+            bookingInProgress = false;
             return;
         }
 
@@ -454,20 +684,19 @@ async function verifyPayment(bookingId, attempt = 0) {
 
             button.textContent = "CHECK PAYMENT STATUS";
             button.disabled = false;
+            bookingInProgress = false;
 
             button.onclick = function() {
                 button.disabled = true;
+                bookingInProgress = true;
                 verifyPayment(bookingId, 0);
             };
-
-            bookingInProgress = false;
 
             return;
         }
 
         showBookingMessage(
-            "Waiting for payment confirmation. " +
-            "Reference: " + bookingId
+            "Waiting for payment confirmation. Reference: " + bookingId
         );
 
         button.textContent = "VERIFYING PAYMENT...";
@@ -478,6 +707,8 @@ async function verifyPayment(bookingId, attempt = 0) {
         }, 5000);
 
     } catch (error) {
+        console.error("Payment verification error:", error);
+
         showBookingMessage(
             "Unable to verify payment. Reference: " +
             bookingId +
@@ -487,130 +718,186 @@ async function verifyPayment(bookingId, attempt = 0) {
 
         button.textContent = "CHECK PAYMENT STATUS";
         button.disabled = false;
+        bookingInProgress = false;
 
         button.onclick = function() {
             button.disabled = true;
+            bookingInProgress = true;
             verifyPayment(bookingId, 0);
         };
-
-        bookingInProgress = false;
     }
 }
 
 // ==========================================
-// 10. VALIDATE AND SUBMIT BOOKING
+// 10. RESTORE PENDING BOOKING
 // ==========================================
 
-async function validateBooking() {
-    if (bookingInProgress || currentBookingId) return;
-
-    const name = document.getElementById("ticketName")
-        .value.trim();
-
-    const phone = document.getElementById("ticketPhone")
-        .value.trim().replace(/\s+/g, "");
-
-    const quantity = Number(
-        document.getElementById("ticketQuantity").value
-    );
-
-    const button = document.getElementById("continueBooking");
-
-    const phonePattern = /^(?:\+254|254|0)[17]\d{8}$/;
-
-    if (name.length < 2) {
-        showBookingMessage(
-            "Please enter your full name.",
-            "#ff5555"
-        );
+function openRecoveryModal() {
+    if (!currentBookingId || !currentBookingAccessToken) {
         return;
     }
 
-    if (!phonePattern.test(phone)) {
-        showBookingMessage(
-            "Enter a valid Kenyan M-Pesa number.",
-            "#ff5555"
-        );
+    if (document.getElementById("ticketModal")) {
         return;
     }
 
-    if (
-        !Number.isInteger(quantity) ||
-        quantity < 1 ||
-        quantity > 10
-    ) {
-        showBookingMessage(
-            "Select between 1 and 10 tickets.",
-            "#ff5555"
-        );
-        return;
-    }
+    const modal = document.createElement("div");
 
-    bookingInProgress = true;
+    modal.id = "ticketModal";
+    modal.className = "ticket-modal";
 
-    button.disabled = true;
-    button.textContent = "CONNECTING TO MEGAPAY...";
+    modal.innerHTML = `
+        <div class="ticket-modal-content"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="recoveryTitle">
 
-    showBookingMessage(
-        "Connecting to the payment service..."
-    );
+            <button class="close-modal"
+                    id="closeModal"
+                    aria-label="Close booking">
+                &times;
+            </button>
 
-    try {
-        const response = await fetch(
-            API_URL + "/api/mpesa/stkpush",
-            {
-                method: "POST",
+            <span class="section-label">GUSII FEST BOOKING</span>
 
-                headers: {
-                    "Content-Type": "application/json"
-                },
+            <h2 id="recoveryTitle">
+                RESUME YOUR <span>BOOKING.</span>
+            </h2>
 
-                body: JSON.stringify({
-                    name: name,
-                    phone: phone,
-                    ticket: selectedTicket,
-                    quantity: quantity
-                })
-            }
-        );
+            <p class="modal-description">
+                We found a previously saved booking in this browser.
+            </p>
 
-        const result = await response.json();
+            <div class="booking-summary">
+                <span>BOOKING REFERENCE</span>
+                <strong id="recoveryBookingId"></strong>
+            </div>
 
-        if (!response.ok || !result.success) {
-            throw new Error(
-                result.message || "Booking request failed."
-            );
+            <p id="bookingMessage"
+               class="booking-message"
+               aria-live="polite">
+                You can check the payment status without making another payment.
+            </p>
+
+            <button class="modal-pay-button" id="continueBooking">
+                CHECK PAYMENT STATUS
+            </button>
+
+            <div id="ticketResults"></div>
+        </div>
+    `;
+
+    document.body.appendChild(modal);
+    document.body.style.overflow = "hidden";
+
+    document.getElementById("recoveryBookingId").textContent =
+        currentBookingId;
+
+    document.getElementById("closeModal").onclick =
+        closeTicketModal;
+
+    modal.addEventListener("click", function(event) {
+        if (event.target === modal) {
+            closeTicketModal();
         }
+    });
 
-        if (!result.bookingId) {
-            throw new Error(
-                "Booking reference missing. Check the booking before retrying."
-            );
-        }
+    document.getElementById("continueBooking").onclick = function() {
+        if (bookingInProgress) return;
 
-        currentBookingId = result.bookingId;
+        bookingInProgress = true;
+        this.disabled = true;
+        this.textContent = "VERIFYING PAYMENT...";
 
-        button.textContent = "WAITING FOR PAYMENT...";
+        verifyPayment(currentBookingId, 0);
+    };
+}
 
-        showBookingMessage(
-            "Payment request accepted. Check your phone. " +
-            "Reference: " + currentBookingId
-        );
+function restorePendingBooking() {
+    const hasSavedBooking =
+        currentBookingId && currentBookingAccessToken;
 
-        verificationTimer = setTimeout(function() {
-            verifyPayment(currentBookingId);
-        }, 5000);
+    if (hasSavedBooking) {
+        const recovery = document.createElement("div");
 
-    } catch (error) {
-        bookingInProgress = false;
+        recovery.id = "bookingRecovery";
 
-        showBookingMessage(
-            error.message || "Unable to connect to the booking server.",
-            "#ff5555"
-        );
+        recovery.style.cssText = `
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 99999;
+            background: #111827;
+            color: white;
+            padding: 18px;
+            border: 1px solid #38bdf8;
+            border-radius: 12px;
+            max-width: 320px;
+            box-shadow: 0 5px 25px rgba(0,0,0,0.4);
+        `;
 
-        button.disabled = false;
-        button.textContent = "SEND M-PESA PROMPT →";
+        const title = document.createElement("strong");
+        title.textContent = "Pending Gusii Fest Booking";
+
+        const message = document.createElement("p");
+        message.textContent =
+            "A saved booking was found. You can resume payment verification.";
+
+        const resumeButton = document.createElement("button");
+        resumeButton.textContent = "CHECK PAYMENT STATUS";
+
+        const closeButton = document.createElement("button");
+        closeButton.textContent = "CLOSE";
+
+        recovery.appendChild(title);
+        recovery.appendChild(message);
+        recovery.appendChild(resumeButton);
+        recovery.appendChild(closeButton);
+
+        document.body.appendChild(recovery);
+
+        resumeButton.onclick = function() {
+            recovery.remove();
+            openRecoveryModal();
+        };
+
+        closeButton.onclick = function() {
+            recovery.remove();
+        };
+
+        return;
+    }
+
+    if (requestOutcomeUnknown) {
+        const warning = document.createElement("div");
+
+        warning.id = "bookingRecovery";
+
+        warning.style.cssText = `
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 99999;
+            background: #111827;
+            color: white;
+            padding: 18px;
+            border: 1px solid #ff5555;
+            border-radius: 12px;
+            max-width: 320px;
+        `;
+
+        const title = document.createElement("strong");
+        title.textContent = "Booking Needs Assistance";
+
+        const message = document.createElement("p");
+        message.textContent =
+            "A previous payment request could not be confirmed. " +
+            "Please contact festival support before trying again.";
+
+        warning.appendChild(title);
+        warning.appendChild(message);
+
+        document.body.appendChild(warning);
     }
 }
 
@@ -639,6 +926,8 @@ document.querySelectorAll('a[href^="#"]').forEach(link => {
 // ==========================================
 // 12. WEBSITE READY
 // ==========================================
+
+restorePendingBooking();
 
 console.log("GUSII FEST 1.0 loaded successfully!");
 console.log("MegaPay frontend initialized.");
