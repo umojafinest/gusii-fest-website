@@ -8,6 +8,7 @@ const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 
 const app = express();
+app.set("trust proxy", 1);
 
 // ==========================================
 // SERVER CONFIGURATION
