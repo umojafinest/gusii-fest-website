@@ -98,12 +98,14 @@ const supabase = createClient(
 // TICKET PRICES
 // ==========================================
 
+
 const TICKET_PRICES = {
     regular: 1000,
-    flashsale: 700,
+    flashsale: 1,
     vip: 2500,
     vvip: 3500
 };
+
 
 const FLASH_SALE_EXPIRY =
     new Date("2026-12-26T00:00:00+03:00");

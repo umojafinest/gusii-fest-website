@@ -71,10 +71,11 @@ function isFlashSaleActive() {
     return new Date() < flashSaleExpiry;
 }
 
+
 function getTicketPrice(ticket) {
     switch (ticket.toLowerCase()) {
         case "regular":
-            return isFlashSaleActive() ? 700 : 1000;
+            return isFlashSaleActive() ? 1 : 1000;
         case "vip":
             return 2500;
         case "vvip":
@@ -83,6 +84,7 @@ function getTicketPrice(ticket) {
             return 0;
     }
 }
+
 
 function formatPrice(amount) {
     return "KSh " + amount.toLocaleString("en-KE");
