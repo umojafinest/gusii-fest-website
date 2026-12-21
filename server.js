@@ -1223,11 +1223,14 @@ app.post(
 
             const data = response.data;
 
-            if (
-                !data ||
-                String(data.success) !== "200" ||
-                !data.transaction_request_id
-            ) {
+           if (
+    !data ||
+    !(
+        data.success === true ||
+        String(data.success) === "200"
+    ) ||
+    !data.transaction_request_id
+) {
                 console.error(
                     "MegaPay initiation response was not successful:",
                     {
