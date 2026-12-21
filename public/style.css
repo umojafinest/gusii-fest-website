@@ -1526,3 +1526,109 @@ footer .copyright {
         display: none;
     }
 }
+
+/* ==========================================
+   23. FIND MY TICKET - PREMIUM FORM
+========================================== */
+
+#findTicketForm {
+    width: 100%;
+    max-width: 650px;
+    margin: 35px auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    text-align: left;
+}
+
+#findTicketForm label {
+    display: block;
+    width: 100%;
+    margin: 0 0 -7px;
+    color: var(--gold);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+#findTicketForm input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 16px 18px;
+    background: #171719;
+    color: var(--white);
+    border: 1px solid rgba(255, 209, 102, 0.3);
+    border-radius: 9px;
+    font-size: 15px;
+    outline: none;
+    transition: 0.3s ease;
+}
+
+#findTicketForm input::placeholder {
+    color: #92929a;
+}
+
+#findTicketForm input:focus {
+    border-color: var(--gold);
+    box-shadow: 0 0 15px rgba(255, 209, 102, 0.12);
+}
+
+#findTicketForm .ticket-button {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    padding: 19px;
+    border-radius: 10px;
+    font-size: 15px;
+}
+
+#findTicketMessage {
+    max-width: 650px;
+    margin: 15px auto;
+    text-align: center;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+
+#recoveredTicketResults {
+    width: 100%;
+    max-width: 650px;
+    margin: 25px auto;
+}
+
+#recoveredTicketResults > div {
+    margin-bottom: 18px;
+}
+
+#recoveredTicketResults canvas,
+#recoveredTicketResults img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 15px auto;
+    padding: 10px;
+    background: white;
+    border-radius: 8px;
+}
+
+@media (max-width: 600px) {
+    #findTicketForm {
+        gap: 10px;
+        margin-top: 25px;
+    }
+
+    #findTicketForm label {
+        font-size: 11px;
+    }
+
+    #findTicketForm input {
+        padding: 14px;
+        font-size: 14px;
+    }
+
+    #findTicketForm .ticket-button {
+        padding: 16px 10px;
+        font-size: 13px;
+    }
+}

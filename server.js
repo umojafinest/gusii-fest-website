@@ -1,3 +1,4 @@
+
 require("dotenv").config();
 
 const express = require("express");
@@ -11,7 +12,7 @@ const app = express();
 app.set("trust proxy", 1);
 
 // ==========================================
-// SERVER CONFIGURATION
+// 1. SERVER CONFIGURATION
 // ==========================================
 
 const PORT = process.env.PORT || 3000;
@@ -34,46 +35,49 @@ app.use(
 );
 
 // ==========================================
-// RATE LIMITING
+// 2. RATE LIMITING
 // ==========================================
 
-const paymentLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 10,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    message: {
-        success: false,
-        message:
-            "Too many payment requests. Please try again later."
-    }
-});
+function createLimiter(limit, message) {
+    return rateLimit({
+        windowMs: 15 * 60 * 1000,
+        limit,
+        standardHeaders: "draft-8",
+        legacyHeaders: false,
+        message: {
+            success: false,
+            message
+        }
+    });
+}
 
-const verificationLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 120,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    message: {
-        success: false,
-        message:
-            "Too many verification requests. Please try again later."
-    }
-});
+const paymentLimiter = createLimiter(
+    10,
+    "Too many payment requests. Please try again later."
+);
 
-const webhookLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 60,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    message: {
-        success: false,
-        message: "Too many webhook requests."
-    }
-});
+const verificationLimiter = createLimiter(
+    120,
+    "Too many verification requests. Please try again later."
+);
+
+
+const recoveryLimiter = createLimiter(
+    30,
+    "Too many recovery requests. Please try again later."
+);
+
+const findTicketLimiter = createLimiter(
+    5,
+    "Too many ticket lookup attempts. Please try again later."
+);
+const webhookLimiter = createLimiter(
+    60,
+    "Too many webhook requests."
+);
 
 // ==========================================
-// SUPABASE CONNECTION
+// 3. SUPABASE CONNECTION
 // ==========================================
 
 if (
@@ -96,17 +100,15 @@ const supabase = createClient(
 );
 
 // ==========================================
-// TICKET PRICES
+// 4. TICKET PRICES
 // ==========================================
 
-
 const TICKET_PRICES = {
-    regular: 1000,
-    flashsale: 1,
+   regular: 1000,
+flashsale: 700,
     vip: 2500,
     vvip: 3500
 };
-
 
 const FLASH_SALE_EXPIRY =
     new Date("2026-12-26T00:00:00+03:00");
@@ -154,7 +156,7 @@ function getTicketPrice(ticket) {
 }
 
 // ==========================================
-// PHONE NUMBER VALIDATION
+// 5. PHONE NUMBER VALIDATION
 // ==========================================
 
 function formatPhone(phone) {
@@ -177,7 +179,7 @@ function formatPhone(phone) {
 }
 
 // ==========================================
-// MEGAPAY CONFIGURATION
+// 6. MEGAPAY CONFIGURATION
 // ==========================================
 
 function checkMegaPayConfig() {
@@ -189,7 +191,7 @@ function checkMegaPayConfig() {
 }
 
 // ==========================================
-// SAFE MEGAPAY ERROR HANDLING
+// 7. SAFE ERROR HANDLING
 // ==========================================
 
 function getProviderMessage(data) {
@@ -206,9 +208,6 @@ function getProviderMessage(data) {
 }
 
 function safeErrorLog(label, error) {
-    // Never log complete Axios errors because they
-    // may contain API credentials.
-
     console.error(
         label,
         error?.message || "Unknown error"
@@ -216,7 +215,7 @@ function safeErrorLog(label, error) {
 }
 
 // ==========================================
-// BOOKING ACCESS TOKEN SECURITY
+// 8. SECURE BOOKING CREDENTIALS
 // ==========================================
 
 function createBookingAccessToken() {
@@ -228,6 +227,36 @@ function hashBookingAccessToken(token) {
         .createHash("sha256")
         .update(token)
         .digest("hex");
+}
+
+function hashRecoverySecret(secret) {
+    return crypto
+        .createHash("sha256")
+        .update(secret)
+        .digest("hex");
+}
+
+// The access token is derived from the browser's
+// recovery secret and booking ID.
+//
+// This allows the browser to recover the same
+// access token after a lost server response.
+
+function deriveBookingAccessToken(
+    bookingId,
+    recoverySecret
+) {
+    return crypto
+        .createHmac("sha256", recoverySecret)
+        .update("GUSII-FEST-BOOKING:" + bookingId)
+        .digest("hex");
+}
+
+function isValidHexSecret(value) {
+    return (
+        typeof value === "string" &&
+        /^[a-f0-9]{64}$/i.test(value)
+    );
 }
 
 function isValidBookingAccessToken(
@@ -262,8 +291,39 @@ function isValidBookingAccessToken(
     );
 }
 
+function isValidRecoverySecret(
+    suppliedSecret,
+    storedHash
+) {
+    if (
+        !isValidHexSecret(suppliedSecret) ||
+        typeof storedHash !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(storedHash)
+    ) {
+        return false;
+    }
+
+    const suppliedHash = Buffer.from(
+        hashRecoverySecret(suppliedSecret),
+        "hex"
+    );
+
+    const savedHash = Buffer.from(
+        storedHash,
+        "hex"
+    );
+
+    return (
+        suppliedHash.length === savedHash.length &&
+        crypto.timingSafeEqual(
+            suppliedHash,
+            savedHash
+        )
+    );
+}
+
 // ==========================================
-// FIND BOOKING
+// 9. FIND BOOKING
 // ==========================================
 
 async function findBooking(bookingId) {
@@ -278,8 +338,59 @@ async function findBooking(bookingId) {
     return data;
 }
 
+async function findBookingByRequestId(requestId) {
+    const { data, error } = await supabase
+        .from("bookings")
+        .select("*")
+        .eq("client_request_id", requestId)
+        .maybeSingle();
+
+    if (error) throw error;
+
+    return data;
+}
+
 // ==========================================
-// AUTOMATIC TICKET GENERATION
+// 10. RECOVERY RESPONSE
+// ==========================================
+
+function createBookingRecoveryResponse(
+    booking,
+    accessToken,
+    reused = false
+) {
+    const paymentStatus =
+        booking.payment_status || "pending";
+
+    const hasProviderReference =
+        Boolean(booking.checkout_request_id);
+
+    let message =
+        "Your existing booking was recovered. No new payment prompt was sent.";
+
+    if (!hasProviderReference && paymentStatus !== "paid") {
+        message =
+            "Your booking was found, but its MegaPay reference is unavailable. Contact festival support before paying again.";
+    }
+
+    return {
+        success: true,
+        reused,
+        bookingId: booking.booking_id,
+        bookingAccessToken: accessToken,
+        paymentStatus,
+        ticketStatus: booking.ticket_status,
+        hasProviderReference,
+        ticket: booking.ticket,
+        quantity: booking.quantity,
+        amount: booking.amount,
+        currency: booking.currency,
+        message
+    };
+}
+
+// ==========================================
+// 11. AUTOMATIC TICKET GENERATION
 // ==========================================
 
 async function issueTickets(booking) {
@@ -322,7 +433,7 @@ async function issueTickets(booking) {
 }
 
 // ==========================================
-// CHECK PAYMENT WITH MEGAPAY
+// 12. CHECK PAYMENT WITH MEGAPAY
 // ==========================================
 
 async function verifyMegaPayTransaction(booking) {
@@ -412,23 +523,22 @@ async function verifyMegaPayTransaction(booking) {
 
     return {
         status: "paid",
-        receipt: receipt,
+        receipt,
         message: "Payment independently verified."
     };
 }
 
 // ==========================================
-// PROCESS VERIFIED PAYMENT
+// 13. PROCESS VERIFIED PAYMENT
 // ==========================================
 
 async function processVerifiedPayment(booking) {
-    // Reuse an already verified payment.
     if (booking.payment_status === "paid") {
         const tickets = await issueTickets(booking);
 
         return {
             paymentStatus: "paid",
-            tickets: tickets,
+            tickets,
             ticketCount: tickets.length
         };
     }
@@ -443,7 +553,6 @@ async function processVerifiedPayment(booking) {
         };
     }
 
-    // Save the independently verified payment.
     const { error: updateError } = await supabase
         .from("bookings")
         .update({
@@ -460,7 +569,6 @@ async function processVerifiedPayment(booking) {
 
     if (updateError) throw updateError;
 
-    // Reload the actual database record.
     const paidBooking =
         await findBooking(booking.booking_id);
 
@@ -477,13 +585,13 @@ async function processVerifiedPayment(booking) {
 
     return {
         paymentStatus: "paid",
-        tickets: tickets,
+        tickets,
         ticketCount: tickets.length
     };
 }
 
 // ==========================================
-// HEALTH CHECK
+// 14. HEALTH CHECK
 // ==========================================
 
 app.get("/api/health", async (req, res) => {
@@ -503,7 +611,8 @@ app.get("/api/health", async (req, res) => {
             database: "connected",
             paymentProvider: "MegaPay",
             livePaymentsEnabled: LIVE_ENABLED,
-            flashSaleActive: isFlashSaleActive()
+            flashSaleActive: isFlashSaleActive(),
+            bookingRecovery: true
         });
 
     } catch (error) {
@@ -517,7 +626,7 @@ app.get("/api/health", async (req, res) => {
 });
 
 // ==========================================
-// PUBLIC TICKET PRICES
+// 15. PUBLIC TICKET PRICES
 // ==========================================
 
 app.get("/api/ticket-prices", (req, res) => {
@@ -541,7 +650,123 @@ app.get("/api/ticket-prices", (req, res) => {
 });
 
 // ==========================================
-// MEGAPAY WEBHOOK
+// 16. RECOVER A BOOKING
+// ==========================================
+
+app.post(
+    "/api/bookings/recover",
+    recoveryLimiter,
+    async (req, res) => {
+        res.set("Cache-Control", "no-store");
+
+        try {
+            const requestId =
+                req.body?.clientRequestId;
+
+            const recoverySecret =
+                req.body?.clientRecoverySecret;
+
+            if (
+                !isValidHexSecret(requestId) ||
+                !isValidHexSecret(recoverySecret)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message:
+                        "Invalid booking recovery credentials."
+                });
+            }
+
+            const booking =
+                await findBookingByRequestId(requestId);
+
+            if (!booking) {
+                return res.status(404).json({
+                    success: false,
+                    message:
+                        "No booking was found for these recovery details."
+                });
+            }
+
+            if (
+                !isValidRecoverySecret(
+                    recoverySecret,
+                    booking.client_recovery_secret_hash
+                )
+            ) {
+                return res.status(403).json({
+                    success: false,
+                    message:
+                        "Booking recovery verification failed."
+                });
+            }
+
+            const accessToken =
+                deriveBookingAccessToken(
+                    booking.booking_id,
+                    recoverySecret
+                );
+
+            const expectedHash =
+                hashBookingAccessToken(accessToken);
+
+            // Restore the same deterministic access token.
+            const { error: updateError } = await supabase
+                .from("bookings")
+                .update({
+                    booking_access_token_hash:
+                        expectedHash,
+                    updated_at: new Date().toISOString()
+                })
+                .eq("booking_id", booking.booking_id)
+                .eq(
+                    "client_recovery_secret_hash",
+                    hashRecoverySecret(recoverySecret)
+                );
+
+            if (updateError) throw updateError;
+
+            const refreshedBooking =
+                await findBooking(booking.booking_id);
+
+            if (
+                !refreshedBooking ||
+                !isValidBookingAccessToken(
+                    accessToken,
+                    refreshedBooking.booking_access_token_hash
+                )
+            ) {
+                throw new Error(
+                    "Unable to restore booking access."
+                );
+            }
+
+            return res.json(
+                createBookingRecoveryResponse(
+                    refreshedBooking,
+                    accessToken,
+                    true
+                )
+            );
+
+        } catch (error) {
+            safeErrorLog(
+                "Booking recovery failed:",
+                error
+            );
+
+            return res.status(500).json({
+                success: false,
+                message:
+                    "Unable to recover this booking. Please contact festival support."
+            });
+        }
+    }
+);
+
+
+// ==========================================
+// 17. MEGAPAY WEBHOOK
 // ==========================================
 
 app.post(
@@ -554,7 +779,6 @@ app.post(
             if (
                 !callback ||
                 callback.ResponseCode === undefined ||
-                !callback.CheckoutRequestID ||
                 !callback.TransactionReference
             ) {
                 return res.status(400).json({
@@ -590,12 +814,12 @@ app.post(
                 });
             }
 
-            // MegaPay's CheckoutRequestID is not the same
-            // identifier as the transaction_request_id
-            // returned when initiating STK.
+            // Do not compare CheckoutRequestID with
+            // transaction_request_id. MegaPay uses
+            // different identifiers for these fields.
             //
-            // Do not compare these two identifiers.
-            // Verify the transaction independently below.
+            // Independently verify the transaction using
+            // the saved booking reference and MegaPay API.
 
             const result =
                 await processVerifiedPayment(booking);
@@ -611,7 +835,7 @@ app.post(
             return res.status(200).json({
                 success: true,
                 message: "Verified payment processed.",
-                bookingId: bookingId,
+                bookingId,
                 ticketCount: result.ticketCount
             });
 
@@ -628,8 +852,10 @@ app.post(
         }
     }
 );
+
+
 // ==========================================
-// START MEGAPAY PAYMENT
+// 18. START MEGAPAY PAYMENT
 // ==========================================
 
 app.post(
@@ -637,6 +863,9 @@ app.post(
     paymentLimiter,
     async (req, res) => {
         res.set("Cache-Control", "no-store");
+
+        let createdBooking = null;
+        let accessToken = null;
 
         try {
             if (!LIVE_ENABLED) {
@@ -660,6 +889,24 @@ app.post(
             const quantity = Number(
                 req.body?.quantity ?? 1
             );
+
+            const requestId =
+                req.body?.clientRequestId;
+
+            const recoverySecret =
+                req.body?.clientRecoverySecret;
+
+            // Require browser-generated recovery credentials.
+            if (
+                !isValidHexSecret(requestId) ||
+                !isValidHexSecret(recoverySecret)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message:
+                        "Booking security information is missing. Refresh the page and try again."
+                });
+            }
 
             if (!name || name.length > 100) {
                 return res.status(400).json({
@@ -698,27 +945,108 @@ app.post(
             const totalAmount =
                 unitPrice * quantity;
 
+            // If this request ID already exists,
+            // NEVER send another STK request.
+            const existingBooking =
+                await findBookingByRequestId(requestId);
+
+            if (existingBooking) {
+                if (
+                    !isValidRecoverySecret(
+                        recoverySecret,
+                        existingBooking.client_recovery_secret_hash
+                    )
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        message:
+                            "This booking request ID is already in use. Recovery verification failed."
+                    });
+                }
+
+                const existingAccessToken =
+                    deriveBookingAccessToken(
+                        existingBooking.booking_id,
+                        recoverySecret
+                    );
+
+                const existingHash =
+                    hashBookingAccessToken(
+                        existingAccessToken
+                    );
+
+                const { error: restoreError } =
+                    await supabase
+                        .from("bookings")
+                        .update({
+                            booking_access_token_hash:
+                                existingHash,
+                            updated_at:
+                                new Date().toISOString()
+                        })
+                        .eq(
+                            "booking_id",
+                            existingBooking.booking_id
+                        )
+                        .eq(
+                            "client_recovery_secret_hash",
+                            hashRecoverySecret(recoverySecret)
+                        );
+
+                if (restoreError) throw restoreError;
+
+                const refreshed =
+                    await findBooking(
+                        existingBooking.booking_id
+                    );
+
+                if (
+                    !refreshed ||
+                    !isValidBookingAccessToken(
+                        existingAccessToken,
+                        refreshed.booking_access_token_hash
+                    )
+                ) {
+                    throw new Error(
+                        "Unable to restore existing booking."
+                    );
+                }
+
+                return res.status(200).json(
+                    createBookingRecoveryResponse(
+                        refreshed,
+                        existingAccessToken,
+                        true
+                    )
+                );
+            }
+
             const bookingId =
                 "FEST-" + crypto.randomUUID();
 
-            const bookingAccessToken =
-                createBookingAccessToken();
-
-            const bookingAccessTokenHash =
-                hashBookingAccessToken(
-                    bookingAccessToken
+            accessToken =
+                deriveBookingAccessToken(
+                    bookingId,
+                    recoverySecret
                 );
 
-            // Save booking before contacting MegaPay.
+            const bookingAccessTokenHash =
+                hashBookingAccessToken(accessToken);
+
             const booking = {
                 booking_access_token_hash:
                     bookingAccessTokenHash,
 
+                client_request_id: requestId,
+
+                client_recovery_secret_hash:
+                    hashRecoverySecret(recoverySecret),
+
                 booking_id: bookingId,
-                name: name,
-                phone: phone,
-                ticket: ticket,
-                quantity: quantity,
+                name,
+                phone,
+                ticket,
+                quantity,
                 unit_price: unitPrice,
                 amount: totalAmount,
                 currency: "KES",
@@ -735,25 +1063,88 @@ app.post(
                 merchant_request_id: null,
                 mpesa_receipt_number: null,
 
-                created_at:
-                    new Date().toISOString(),
-
-                updated_at:
-                    new Date().toISOString()
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString()
             };
 
+            // Unique request ID prevents concurrent
+            // duplicate submissions from creating
+            // multiple bookings.
             const { error: insertError } =
                 await supabase
                     .from("bookings")
                     .insert(booking);
 
-            if (insertError) throw insertError;
+            if (insertError) {
+                // Another identical request may have
+                // inserted the booking concurrently.
+                if (insertError.code === "23505") {
+                    const duplicate =
+                        await findBookingByRequestId(
+                            requestId
+                        );
 
+                    if (
+                        duplicate &&
+                        isValidRecoverySecret(
+                            recoverySecret,
+                            duplicate.client_recovery_secret_hash
+                        )
+                    ) {
+                        const duplicateToken =
+                            deriveBookingAccessToken(
+                                duplicate.booking_id,
+                                recoverySecret
+                            );
+
+                        const duplicateHash =
+                            hashBookingAccessToken(
+                                duplicateToken
+                            );
+
+                        const { error: duplicateUpdateError } =
+                            await supabase
+                                .from("bookings")
+                                .update({
+                                    booking_access_token_hash:
+                                        duplicateHash,
+                                    updated_at:
+                                        new Date().toISOString()
+                                })
+                                .eq(
+                                    "booking_id",
+                                    duplicate.booking_id
+                                );
+
+                        if (duplicateUpdateError) {
+                            throw duplicateUpdateError;
+                        }
+
+                        const refreshed =
+                            await findBooking(
+                                duplicate.booking_id
+                            );
+
+                        return res.status(200).json(
+                            createBookingRecoveryResponse(
+                                refreshed,
+                                duplicateToken,
+                                true
+                            )
+                        );
+                    }
+                }
+
+                throw insertError;
+            }
+
+            createdBooking = booking;
+
+            // Only the original successful insert
+            // reaches this single MegaPay request.
             let response;
 
             try {
-                // Send ONE STK request.
-                // Do not automatically retry it.
                 response = await axios.post(
                     `${MEGAPAY_BASE_URL}/initiatestk`,
                     {
@@ -781,60 +1172,51 @@ app.post(
                 return res.status(502).json({
                     success: false,
                     paymentStatus: "uncertain",
-
                     message:
                         "Payment request status is uncertain. Do not pay again until support confirms the transaction.",
-
-                    bookingId: bookingId,
-                    bookingAccessToken:
-                        bookingAccessToken
+                    bookingId,
+                    bookingAccessToken: accessToken
                 });
             }
 
             const data = response.data;
 
             if (
-    !data ||
-    String(data.success) !== "200" ||
-    !data.transaction_request_id
-) {
-    console.error(
-        "MegaPay initiation response was not successful:",
-        {
-            httpStatus: response.status,
-            responseKeys:
-                data && typeof data === "object"
-                    ? Object.keys(data)
-                    : [],
-            providerSuccess:
-                data?.success ?? null,
-            hasTransactionRequestId:
-                Boolean(data?.transaction_request_id)
-        }
-    );
+                !data ||
+                String(data.success) !== "200" ||
+                !data.transaction_request_id
+            ) {
+                console.error(
+                    "MegaPay initiation response was not successful:",
+                    {
+                        httpStatus: response.status,
+                        responseKeys:
+                            data && typeof data === "object"
+                                ? Object.keys(data)
+                                : [],
+                        providerSuccess:
+                            data?.success ?? null,
+                        hasTransactionRequestId:
+                            Boolean(data?.transaction_request_id)
+                    }
+                );
 
-    return res.status(502).json({
-        success: false,
-        paymentStatus: "unconfirmed",
+                return res.status(502).json({
+                    success: false,
+                    paymentStatus: "unconfirmed",
+                    message: getProviderMessage(data),
+                    bookingId,
+                    bookingAccessToken: accessToken
+                });
+            }
 
-        message: getProviderMessage(data),
-
-        bookingId: bookingId,
-        bookingAccessToken: bookingAccessToken
-    });
-}
-            // Save the provider transaction ID.
             const { error: updateError } =
                 await supabase
                     .from("bookings")
                     .update({
                         checkout_request_id:
-                            String(
-                                data.transaction_request_id
-                            ),
-
-                        updated_at:
-                            new Date().toISOString()
+                            String(data.transaction_request_id),
+                        updated_at: new Date().toISOString()
                     })
                     .eq("booking_id", bookingId);
 
@@ -847,29 +1229,24 @@ app.post(
                 return res.status(502).json({
                     success: false,
                     paymentStatus: "uncertain",
-
                     message:
                         "Payment request was sent, but its reference could not be saved. Contact support before paying again.",
-
-                    bookingId: bookingId,
-                    bookingAccessToken:
-                        bookingAccessToken
+                    bookingId,
+                    bookingAccessToken: accessToken
                 });
             }
 
             return res.json({
                 success: true,
-
                 message:
                     "STK request sent. Enter your M-Pesa PIN.",
 
-                bookingId: bookingId,
-                bookingAccessToken:
-                    bookingAccessToken,
+                bookingId,
+                bookingAccessToken: accessToken,
 
-                ticket: ticket,
-                quantity: quantity,
-                unitPrice: unitPrice,
+                ticket,
+                quantity,
+                unitPrice,
                 amount: totalAmount,
                 currency: "KES",
 
@@ -882,16 +1259,23 @@ app.post(
         } catch (error) {
             safeErrorLog("Booking error:", error);
 
+            // If the booking was already inserted,
+            // the browser can recover it using its
+            // previously saved recovery credentials.
             return res.status(500).json({
                 success: false,
-                message: "Unable to process booking."
+                paymentStatus:
+                    createdBooking ? "uncertain" : undefined,
+                message: createdBooking
+                    ? "Your booking was saved, but its payment status needs checking. Recover your booking before trying again."
+                    : "Unable to process booking."
             });
         }
     }
 );
 
 // ==========================================
-// VERIFY MEGAPAY PAYMENT
+// 19. VERIFY MEGAPAY PAYMENT
 // ==========================================
 
 app.post(
@@ -950,7 +1334,6 @@ app.post(
                     paymentStatus: "paid",
                     ticketCount: result.ticketCount,
                     tickets: result.tickets,
-
                     message:
                         "Payment verified. Tickets issued successfully."
                 });
@@ -962,8 +1345,7 @@ app.post(
             ) {
                 return res.status(409).json({
                     success: false,
-                    paymentStatus:
-                        result.paymentStatus,
+                    paymentStatus: result.paymentStatus,
                     message: result.message
                 });
             }
@@ -982,14 +1364,15 @@ app.post(
 
             return res.status(500).json({
                 success: false,
-                message: "Unable to verify payment."
+                message:
+                    "Unable to verify payment."
             });
         }
     }
 );
 
 // ==========================================
-// CHECK BOOKING STATUS
+// 20. CHECK BOOKING STATUS
 // ==========================================
 
 app.post(
@@ -1038,12 +1421,8 @@ app.post(
                     unitPrice: booking.unit_price,
                     amount: booking.amount,
                     currency: booking.currency,
-
-                    paymentStatus:
-                        booking.payment_status,
-
-                    ticketStatus:
-                        booking.ticket_status
+                    paymentStatus: booking.payment_status,
+                    ticketStatus: booking.ticket_status
                 }
             });
 
@@ -1063,7 +1442,135 @@ app.post(
 );
 
 // ==========================================
-// START SERVER
+// 21. FIND MY TICKET - SECURE RECOVERY
+// ==========================================
+
+app.post(
+    "/api/tickets/find",
+    findTicketLimiter,
+    async (req, res) => {
+        res.set("Cache-Control", "no-store");
+
+        try {
+            const bookingId = String(
+                req.body?.bookingId || ""
+            ).trim();
+
+            const phoneInput = String(
+                req.body?.phone || ""
+            ).trim();
+
+            const receiptInput = String(
+                req.body?.receipt || ""
+            ).trim().toUpperCase();
+
+            if (
+                !/^FEST-[a-f0-9-]{36}$/i.test(bookingId) ||
+                !phoneInput ||
+                !receiptInput ||
+                receiptInput.length > 30
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Enter valid booking details."
+                });
+            }
+
+            let phone;
+
+            try {
+                phone = formatPhone(phoneInput);
+            } catch {
+                return res.status(400).json({
+                    success: false,
+                    message: "Enter a valid Kenyan phone number."
+                });
+            }
+
+            const booking = await findBooking(bookingId);
+
+            // Use the same response for failed matches
+            // so the endpoint does not reveal booking records.
+            if (
+                !booking ||
+                booking.payment_status !== "paid" ||
+                booking.ticket_status !== "issued" ||
+                formatPhone(booking.phone) !== phone ||
+                String(booking.mpesa_receipt_number || "")
+                    .trim()
+                    .toUpperCase() !== receiptInput
+            ) {
+                return res.status(404).json({
+                    success: false,
+                    message:
+                        "We could not verify these details. Check them and try again."
+                });
+            }
+
+            const { data: tickets, error } = await supabase
+                .from("tickets")
+                .select(
+                    "ticket_number, qr_token, ticket_status, ticket_index"
+                )
+                .eq("booking_id", booking.booking_id)
+                .eq("ticket_status", "valid")
+                .order("ticket_index", { ascending: true });
+
+            if (error) throw error;
+
+            if (
+                !tickets ||
+                tickets.length !== Number(booking.quantity) ||
+                tickets.some(ticket =>
+                    !ticket.ticket_number || !ticket.qr_token
+                )
+            ) {
+                return res.status(409).json({
+                    success: false,
+                    message:
+                        "Your payment is confirmed, but your ticket details are not ready. Please contact festival support."
+                });
+            }
+
+            return res.json({
+                success: true,
+                message: "Your ticket has been recovered.",
+                booking: {
+                    bookingId: booking.booking_id,
+                    ticket: booking.ticket,
+                    quantity: booking.quantity,
+                    amount: booking.amount,
+                    currency: booking.currency,
+                    receipt: booking.mpesa_receipt_number
+                },
+                tickets: tickets.map(ticket => ({
+                    ticketNumber: ticket.ticket_number,
+                    qrToken: ticket.qr_token,
+                    status: ticket.ticket_status
+                }))
+            });
+
+        } catch (error) {
+            safeErrorLog(
+                "Find ticket failed:",
+                error
+            );
+
+            return res.status(500).json({
+                success: false,
+                message:
+                    "Unable to retrieve your ticket right now."
+            });
+        }
+    }
+);
+
+// ==========================================
+// 22. START SERVER
+// ==========================================
+
+// ==========================================
+// 21. START SERVER
 // ==========================================
 
 app.listen(PORT, () => {
@@ -1072,7 +1579,6 @@ app.listen(PORT, () => {
     console.log("--------------------------------");
 
     console.log(`Server running on port ${PORT}`);
-
     console.log("Payment provider: MegaPay");
 
     console.log(
@@ -1081,4 +1587,5 @@ app.listen(PORT, () => {
     );
 
     console.log("Database: Supabase");
+    console.log("Booking recovery: enabled");
 });
