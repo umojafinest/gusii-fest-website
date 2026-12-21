@@ -4,7 +4,7 @@
    MEGAPAY + SECURE BOOKING RECOVERY
 ========================================== */
 
-const API_URL = window.location.origin;
+const API_URL = "https://gusii-fest-website-55b21.containers.snapdeploy.app";
 
 const festivalDate = new Date("2026-12-31T14:00:00+03:00");
 const flashSaleExpiry = new Date("2026-12-26T00:00:00+03:00");
