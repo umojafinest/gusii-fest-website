@@ -28,12 +28,54 @@ const MEGAPAY_BASE_URL =
 
 app.disable("x-powered-by");
 
+// ==========================================
+// CORS CONFIGURATION
+// ==========================================
+
+const allowedOrigins = [
+    "https://gusiifest.netlify.app",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000"
+];
+
+app.use((req, res, next) => {
+    const origin = req.headers.origin;
+
+    if (origin && allowedOrigins.includes(origin)) {
+        res.setHeader(
+            "Access-Control-Allow-Origin",
+            origin
+        );
+
+        res.setHeader(
+            "Access-Control-Allow-Methods",
+            "GET, POST, OPTIONS"
+        );
+
+        res.setHeader(
+            "Access-Control-Allow-Headers",
+            "Content-Type, Authorization"
+        );
+
+        res.setHeader("Vary", "Origin");
+    }
+
+    if (req.method === "OPTIONS") {
+        if (origin && !allowedOrigins.includes(origin)) {
+            return res.sendStatus(403);
+        }
+
+        return res.sendStatus(204);
+    }
+
+    next();
+});
+
 app.use(express.json({ limit: "20kb" }));
 
 app.use(
     express.static(path.join(__dirname, "public"))
 );
-
 // ==========================================
 // 2. RATE LIMITING
 // ==========================================
